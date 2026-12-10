@@ -12,6 +12,7 @@ import { OUT_DIR, VRSCTEST_SYSTEM_ID } from "./config.js";
 import { decodePacket, EXPIRY_KEY, leafHashProblems, RECIPIENT_KEY, sha256 } from "./attestation.js";
 import { DERIVED_KEYS, keyId, TEST_NAMESPACE } from "./keys.js";
 import { listManifests, readHostedHex, type Manifest } from "./make.js";
+import { logoImageProblems } from "./logos.js";
 import { PASS_KIND_KEY, parseAttestationType } from "./pass-format.js";
 import { rpc, verusIdClient } from "./rpc.js";
 
@@ -155,7 +156,14 @@ export async function checkAttestation(bytes: Buffer, reasons: string[], notes: 
   if (type?.kind === "pass" && leaf(keyId(PASS_KIND_KEY)) !== type.templateId) reasons.push("pass-kind-missing");
   const expiry = leaf(EXPIRY_KEY);
   if (!expiry || expiry < new Date().toISOString().slice(0, 10)) reasons.push("expired");
-  notes.push(`leaves=${decoded.leaves.length} keysSigned=${decoded.leaves.every((l) => l.keySigned)} bytes=${bytes.length} photo=${decoded.leaves.some((l) => l.mimetype?.startsWith("image/")) ? "yes" : "no"}`);
+  // The logo image is optional (a wallet without it shows the logo text); when present it must be a small 96x96 PNG.
+  const logoKey = keyId("visual.issuerlogoimage");
+  const logo = decoded.leaves.find((l) => l.key === logoKey);
+  if (logo) {
+    const problems = logoImageProblems(logo.mimetype, logo.data ? Buffer.from(logo.data, "base64") : undefined);
+    if (problems.length) { reasons.push("logo-image-invalid"); notes.push(...problems); }
+  }
+  notes.push(`leaves=${decoded.leaves.length} keysSigned=${decoded.leaves.every((l) => l.keySigned)} bytes=${bytes.length} photo=${decoded.leaves.some((l) => l.key !== logoKey && l.mimetype?.startsWith("image/")) ? "yes" : "no"} logoImage=${logo ? `${logo.bytes} bytes` : "no"}`);
   return decoded;
 }
 

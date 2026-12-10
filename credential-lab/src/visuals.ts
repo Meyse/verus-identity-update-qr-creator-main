@@ -4,22 +4,24 @@
  * Each visual travels as an ordinary signed MMR leaf:
  *  - colour: `visual.cardcolour`, text/plain, "#RRGGBB"
  *  - logo:   `visual.issuerlogo`, text/plain, short monogram text (no remote images)
+ *  - logo image: `visual.issuerlogoimage`, image/png, a 96x96 PNG (a few kB at most), drawn by `src/logos.ts`;
+ *    a wallet without it falls back to the logo text
  *  - photo:  the template's photo key, image/png, sent through signdata `serializedbase64`
  */
 import zlib from "node:zlib";
 
-export type Visuals = { colour: string; logo: string; photo: boolean };
+export type Visuals = { colour: string; logo: string; photo: boolean; logoImage: boolean };
 
 export const DEFAULT_VISUALS: Record<string, Visuals> = {
-  "uk-driving-licence": { colour: "#E9A0B6", logo: "DL", photo: true },
-  "uk-passport": { colour: "#7A1F3D", logo: "UK", photo: true },
-  "nl-passport": { colour: "#5B1A2A", logo: "NL", photo: true },
-  "gym-membership": { colour: "#1F7A5C", logo: "GM", photo: true },
-  "student-card": { colour: "#2A4E9B", logo: "ST", photo: true },
-  "rail-card": { colour: "#C8462B", logo: "RC", photo: false },
-  "humanpass": { colour: "#202124", logo: "HP", photo: false },
-  "gym-pass": { colour: "#1F7A5C", logo: "GP", photo: false },
-  "student-pass": { colour: "#2A4E9B", logo: "SP", photo: false },
+  "uk-driving-licence": { colour: "#E9A0B6", logo: "DL", photo: true, logoImage: true },
+  "uk-passport": { colour: "#7A1F3D", logo: "UK", photo: true, logoImage: true },
+  "nl-passport": { colour: "#5B1A2A", logo: "NL", photo: true, logoImage: true },
+  "gym-membership": { colour: "#1F7A5C", logo: "GM", photo: true, logoImage: true },
+  "student-card": { colour: "#2A4E9B", logo: "ST", photo: true, logoImage: true },
+  "rail-card": { colour: "#C8462B", logo: "RC", photo: false, logoImage: true },
+  "humanpass": { colour: "#202124", logo: "HP", photo: false, logoImage: true },
+  "gym-pass": { colour: "#1F7A5C", logo: "GP", photo: false, logoImage: true },
+  "student-pass": { colour: "#2A4E9B", logo: "SP", photo: false, logoImage: true },
 };
 
 /** A small, clearly synthetic placeholder portrait (grey head and shoulders), 48x60 PNG. */

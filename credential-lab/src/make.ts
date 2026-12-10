@@ -10,7 +10,7 @@ import { assertTestnet, getIdentity, rpc } from "./rpc.js";
 import { getTemplate, STRESS_FIELDS, type Field } from "./templates.js";
 import { DEFAULT_VISUALS } from "./visuals.js";
 
-export const BAD_CASES = ["none", "expired", "wrong-recipient", "broken-signature", "wrong-hash", "long-names", "many-fields", "no-photo"] as const;
+export const BAD_CASES = ["none", "expired", "wrong-recipient", "broken-signature", "wrong-hash", "long-names", "many-fields", "no-photo", "no-logo-image"] as const;
 export type BadCase = (typeof BAD_CASES)[number];
 
 /** What `check` must report for each case. Stress cases are valid data and must pass. */
@@ -23,6 +23,7 @@ export const EXPECTED: Record<BadCase, { pass: boolean; reason?: string }> = {
   "long-names": { pass: true },
   "many-fields": { pass: true },
   "no-photo": { pass: true },
+  "no-logo-image": { pass: true },
 };
 
 /** Accepts only a known bad-case name (the name is part of the output path). */
@@ -101,6 +102,7 @@ export async function makeOffer(input: OfferInput) {
   if (badCase === "long-names") fields = fields.map((f) => f.ref === "IDENTITY_FIRSTNAME" ? { ...f, value: "Alexandra-Maximiliana ".repeat(6).trim() } : f.ref === "IDENTITY_LASTNAME" ? { ...f, value: "Van-Der-Longname-Testington ".repeat(6).trim() } : f);
   if (badCase === "many-fields") fields = [...fields, ...STRESS_FIELDS.filter((s) => !fields.some((f) => f.ref === s.ref))];
   if (badCase === "no-photo") visuals.photo = false;
+  if (badCase === "no-logo-image") visuals.logoImage = false;
   const recipientLeaf = badCase === "wrong-recipient" ? wrongRecipientFor(recipient.address) : recipient.address;
 
   const signed = await signAttestation({ template, fields, issuer, recipientLeaf, issueDate, expiryDate, visuals });

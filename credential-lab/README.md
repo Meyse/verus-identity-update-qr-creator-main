@@ -154,7 +154,7 @@ Attestation" tab makes:
 Every attestation carries the five labels the wallet requires
 (`ATTESTATION_NAME`, `ATTESTATION_TYPE`, `ATTESTATION_ID`, `IDENTITY_ATTESTOR`,
 `IDENTITY_ATTESTATION_RECIPIENT`), plus issuer name, template id, issue date,
-expiry date, card colour and logo, then the template fields.
+expiry date, card colour, logo text and logo image, then the template fields.
 
 | Template | Kind | Default issuer | Fields |
 | --- | --- | --- | --- |
@@ -219,6 +219,7 @@ still find no stored credential.
 | `long-names` | first name 131 and last name 167 characters | pass (stress case) |
 | `many-fields` | 18 extra standard identity fields (about 30 data fields, 40 leaves) | pass (stress case) |
 | `no-photo` | no photo leaf | pass (stress case) |
+| `no-logo-image` | no `visual.issuerlogoimage` leaf (the logo text stays) | pass (stress case) |
 
 ## Share responses
 
@@ -316,6 +317,20 @@ These have no agreed format yet. Each lives in one module.
   grey placeholder, sent through `signdata` `serializedbase64`). Driving licence
   and passports use the standard `IDENTITY_*_FACE` keys; other templates use
   `visual.photo`.
+- **Issuer logo image** (`src/logos.ts`). A signed leaf with key
+  `visual.issuerlogoimage`, mimetype `image/png`, value the raw PNG bytes (sent
+  through `signdata` `serializedbase64`, like the photo, so the key and mimetype
+  are inside the signed leaf; nothing is a URL). The PNG is 96×96 px, RGBA, a
+  flat white mark on transparent, about 0.5–1.5 kB (the check fails above 4096
+  bytes). The tool draws one fictional mark per default issuer from simple
+  shapes: `verification@` a shield with a tick, `EuroID@` a ring of dots round a
+  diamond, `test1@` a dumbbell, `test2@` a mortarboard, `test3@` a train front.
+  `pnpm logos` writes them to `logos/` (a unit test keeps those files equal to
+  the drawing code). An issuer given with `--issuer` that has no mark gets the
+  template's default issuer's mark. Every template carries the leaf by default;
+  `--bad no-logo-image` leaves it out, so the wallet's fallback to the logo text
+  (`visual.issuerlogo`) can be tested. **Provisional:** the Valu team has not
+  defined where a card's logo comes from.
 - **No encryption of leaves.** Valu's tab passes `encrypttoaddress`; the daemon
   then returns the same plain `mmrdescriptor` plus encrypted copies. The wallet
   reads the plain one, so the tool does not encrypt.
@@ -375,6 +390,7 @@ Fields without a standard key use keys derived with
 | `pass.validfor` | `iMKqcJ4KM3qR4vkXm2UTpgNHxxKFZ6ZVTR` |
 | `visual.cardcolour` | `iAbuH3xyPkxu5jn1VbVdy83ZYQhD3RboNE` |
 | `visual.issuerlogo` | `iJfEpQS2WbSAmJ3JzGwznV8c66Yyuz1yJH` |
+| `visual.issuerlogoimage` | `iLNTBi8h6Zr97hK7hSfP53iysUxCYhMpib` |
 | `visual.photo` | `i4tzv15EGw5pafsuFZdRMyYQ7R8jMneVcL` |
 
 All other fields use the standard keys from `verus-typescript-primitives`

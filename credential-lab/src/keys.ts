@@ -26,6 +26,7 @@ export const DERIVED_KEYS = {
   "pass.validfor": "iMKqcJ4KM3qR4vkXm2UTpgNHxxKFZ6ZVTR",
   "visual.cardcolour": "iAbuH3xyPkxu5jn1VbVdy83ZYQhD3RboNE",
   "visual.issuerlogo": "iJfEpQS2WbSAmJ3JzGwznV8c66Yyuz1yJH",
+  "visual.issuerlogoimage": "iLNTBi8h6Zr97hK7hSfP53iysUxCYhMpib",
   "visual.photo": "i4tzv15EGw5pafsuFZdRMyYQ7R8jMneVcL",
 } as const;
 export type DerivedKeyName = keyof typeof DERIVED_KEYS;

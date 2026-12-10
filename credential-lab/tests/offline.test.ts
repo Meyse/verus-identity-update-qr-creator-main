@@ -9,6 +9,10 @@ import { keyId } from "../src/keys.js";
 import { credentialOfferDetails } from "../src/request.js";
 import { getTemplate, TEMPLATES } from "../src/templates.js";
 import { DEFAULT_VISUALS } from "../src/visuals.js";
+import fs from "node:fs";
+import path from "node:path";
+import { PNG } from "pngjs";
+import { issuerLogoPng, logoFile, logoImageProblems, LOGO_ISSUERS, LOGO_MAX_BYTES } from "../src/logos.js";
 
 // Captured daemon signdata output for a two-leaf MMR (VRSCTEST, verification@). No daemon needed.
 const MMR = {
@@ -77,6 +81,53 @@ describe("field binding (finding 11)", () => {
     const tampered = JSON.parse(JSON.stringify(NESTED.MMR));
     tampered.datadescriptors[1].salt = "00".repeat(32);
     expect(leafHashProblems(decodePacket(encodePacket(tampered, NESTED.SIG, "x")).mmr)).toEqual(["leaf 1 hash differs from the stored MMR hash"]);
+  });
+});
+
+describe("issuer logo image", () => {
+  const leavesOf = (t: ReturnType<typeof getTemplate>, logoImage: boolean) =>
+    buildLeaves({ template: t, fields: t.fields, issuer: { address: t.defaultIssuer.address, fqn: t.defaultIssuer.name }, recipientLeaf: "x", issueDate: "", expiryDate: "", visuals: { ...DEFAULT_VISUALS[t.id], logoImage } }, "id");
+  it("every template carries a signed image/png leaf under visual.issuerlogoimage by default, next to the logo text", () => {
+    for (const t of TEMPLATES) {
+      const leaves = leavesOf(t, DEFAULT_VISUALS[t.id].logoImage);
+      const logo = leaves.find((l) => l.key === keyId("visual.issuerlogoimage"));
+      expect(logo?.mimetype, t.id).toBe("image/png");
+      expect(logoImageProblems(logo?.mimetype, Buffer.from(logo!.base64!, "base64")), t.id).toEqual([]);
+      expect(leaves.find((l) => l.key === keyId("visual.issuerlogo"))?.message, t.id).toBeTruthy();
+    }
+  });
+  it("the no-logo-image option leaves the image out and keeps the logo text", () => {
+    const leaves = leavesOf(getTemplate("uk-passport"), false);
+    expect(leaves.some((l) => l.key === keyId("visual.issuerlogoimage"))).toBe(false);
+    expect(leaves.some((l) => l.key === keyId("visual.issuerlogo"))).toBe(true);
+    expect(parseBadCase("no-logo-image")).toBe("no-logo-image");
+  });
+  it("each of the five default issuers has its own small 96x96 PNG, all different, equal to the files in logos/", () => {
+    expect(LOGO_ISSUERS.length).toBe(5);
+    const seen = new Set<string>();
+    for (const a of LOGO_ISSUERS) {
+      const png = issuerLogoPng(a, a);
+      expect(png.length).toBeLessThanOrEqual(LOGO_MAX_BYTES);
+      const read = PNG.sync.read(png);
+      expect([read.width, read.height]).toEqual([96, 96]);
+      expect(read.data.some((_, i) => i % 4 === 3 && read.data[i] === 0)).toBe(true); // transparent parts
+      seen.add(png.toString("base64"));
+      expect(fs.readFileSync(path.join(__dirname, "..", "logos", `${logoFile(a)}.png`)).equals(png), `run pnpm logos: ${logoFile(a)}`).toBe(true);
+    }
+    expect(seen.size).toBe(5);
+  });
+  it("an issuer without a mark gets the template default issuer's mark", () => {
+    const [a, b] = LOGO_ISSUERS;
+    expect(issuerLogoPng("iNotAKnownIssuer", a).equals(issuerLogoPng(a, b))).toBe(true);
+  });
+  it("the check flags a logo that is not a small 96x96 PNG with alpha", () => {
+    const good = issuerLogoPng(LOGO_ISSUERS[0], LOGO_ISSUERS[0]);
+    expect(logoImageProblems("image/png", good)).toEqual([]);
+    expect(logoImageProblems("image/jpeg", good)).toHaveLength(1);
+    expect(logoImageProblems("image/png", Buffer.from("not a png"))).toEqual(["logo image is not a readable PNG"]);
+    expect(logoImageProblems("image/png", Buffer.concat([good, Buffer.alloc(LOGO_MAX_BYTES)]))[0]).toMatch(/over/);
+    const small = new PNG({ width: 48, height: 48 });
+    expect(logoImageProblems("image/png", PNG.sync.write(small))[0]).toMatch(/48x48/);
   });
 });
 

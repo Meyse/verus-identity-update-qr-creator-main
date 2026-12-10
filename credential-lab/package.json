@@ -15,7 +15,8 @@
     "pins": "tsx src/pins.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "respond": "tsx src/respond.ts"
+    "respond": "tsx src/respond.ts",
+    "logos": "tsx src/logos-cli.ts"
   },
   "dependencies": {
     "bn.js": "5.2.3",

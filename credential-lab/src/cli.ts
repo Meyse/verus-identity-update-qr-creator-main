@@ -23,7 +23,7 @@ async function make(v: Record<string, any>) {
   const out: any[] = [];
   if (v.all) {
     for (const t of TEMPLATES) out.push(await makeOffer({ template: t.id, issuer: v.issuer, recipient }));
-    for (const bad of BAD_CASES.filter((b) => b !== "none")) out.push(await makeOffer({ template: bad === "no-photo" || bad === "long-names" ? "uk-passport" : "uk-driving-licence", issuer: v.issuer, recipient, badCase: bad }));
+    for (const bad of BAD_CASES.filter((b) => b !== "none")) out.push(await makeOffer({ template: bad === "no-photo" || bad === "no-logo-image" || bad === "long-names" ? "uk-passport" : "uk-driving-licence", issuer: v.issuer, recipient, badCase: bad }));
     for (const a of ASKS) for (const variant of ASK_VARIANTS) out.push(await makeAsk({ template: a.id, signer: v.signer ?? v.issuer, ...variant, response: v.response }));
   } else if (v.ask) {
     out.push(await makeAsk({ template: v.ask, signer: v.signer, requestType: v["request-type"], dataType: v["data-type"], response: v.response }));

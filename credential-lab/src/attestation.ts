@@ -7,6 +7,7 @@ import { DERIVED_KEYS, keyId, type KeyRef } from "./keys.js";
 import { attestationType, PASS_KIND_KEY } from "./pass-format.js";
 import { rpc } from "./rpc.js";
 import type { Field, Template } from "./templates.js";
+import { issuerLogoPng } from "./logos.js";
 import { placeholderPhotoPng, type Visuals } from "./visuals.js";
 
 export type Leaf = { key: string; label: string; mimetype: string; message?: string; base64?: string };
@@ -45,6 +46,9 @@ export function buildLeaves(input: AttestationInput, attestationId: string): Lea
   ];
   if (input.visuals.photo && t.photoKey) {
     leaves.push({ key: keyId(t.photoKey), label: "Photo", mimetype: "image/png", base64: placeholderPhotoPng().toString("base64") });
+  }
+  if (input.visuals.logoImage) {
+    leaves.push({ key: keyId("visual.issuerlogoimage"), label: "Issuer logo image", mimetype: "image/png", base64: issuerLogoPng(input.issuer.address, t.defaultIssuer.address).toString("base64") });
   }
   return leaves;
 }
