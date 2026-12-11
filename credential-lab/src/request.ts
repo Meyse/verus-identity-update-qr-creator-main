@@ -7,6 +7,7 @@ import {
 } from "verus-typescript-primitives";
 import { VRSCTEST_SYSTEM_ID } from "./config.js";
 import { rpc } from "./rpc.js";
+import type { DataType, RequestType, SearchEntry } from "./asks.js";
 
 const compact = (address: string) => CompactIAddressObject.fromAddress(address, "VRSCTEST");
 /** Request IDs as i-addresses derived from a random name (deeplink-sim pattern; keeps names short for Hermes). */
@@ -32,17 +33,27 @@ export function credentialOfferDetails(recipient: string, url: string, dataHash:
   return [auth, packet];
 }
 
-export type UserDataAsk = { requestType: "ATTESTATION" | "CREDENTIAL"; dataType: "FULL_DATA" | "PARTIAL_DATA"; keys: string[]; requestedKeys?: string[]; signer?: string };
+/**
+ * One UserDataRequest. `search` values are UTF-8 leaf text (absent = any value; the wallet validator needs a Buffer,
+ * so an absent value is an empty Buffer). `issuer` is the request's `signer` field: the issuer the credential must be
+ * signed by, not the identity that signs the request.
+ */
+export type UserDataAsk = {
+  requestType: RequestType; dataType: DataType; search: SearchEntry[]; requestedKeys?: string[]; issuer?: string;
+  /** An Authentication detail (no recipient constraints) before the UserDataRequest, as Monkins's spec section 7 asks. */
+  auth?: boolean;
+};
 
 export function userDataDetails(ask: UserDataAsk): GenericRequest["details"] {
-  return [new UserDataRequestOrdinalVDXFObject({ data: new UserDataRequestDetails({
+  const auth = ask.auth ? [new AuthenticationRequestOrdinalVDXFObject({ data: new AuthenticationRequestDetails({}) })] : [];
+  return [...auth, new UserDataRequestOrdinalVDXFObject({ data: new UserDataRequestDetails({
     flags: new BigNumber(0),
     requestType: UserDataRequestDetails[ask.requestType],
     dataType: UserDataRequestDetails[ask.dataType],
     requestID: newRequestId("credential-lab-ask"),
-    searchDataKey: ask.keys.map((k) => ({ [k]: Buffer.alloc(0) })),
+    searchDataKey: ask.search.map((e) => ({ [e.key]: e.value === undefined ? Buffer.alloc(0) : Buffer.from(e.value, "utf8") })),
     ...(ask.requestedKeys?.length ? { requestedKeys: ask.requestedKeys } : {}),
-    ...(ask.signer ? { signer: compact(ask.signer) } : {}),
+    ...(ask.issuer ? { signer: compact(ask.issuer) } : {}),
   }) })];
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GenericRequest, DataPacketRequestOrdinalVDXFObject, AuthenticationRequestOrdinalVDXFObject } from "verus-typescript-primitives";
 import { buildLeaves, decodePacket, encodePacket, leafHashProblems, sha256 } from "../src/attestation.js";
-import { ASKS, askKeyProblems, askKeys } from "../src/asks.js";
+import { ASKS, askKeyProblems, partialWalletAccepts, resolveAsk, walletAccepts } from "../src/asks.js";
 import http from "node:http";
 import { checkManifest, fetchHosted, isConnectionRefused, judge } from "../src/check.js";
 import { assertSaplingAddress, parseBadCase, pickEncryptAddress, wrongRecipientFor } from "../src/make.js";
@@ -141,13 +141,38 @@ describe("passes (finding 5)", () => {
 });
 
 describe("share requests (finding 6)", () => {
-  it("every request names only keys its matching credential really has, and partial requests name at least one key", () => {
+  it("every preset names only keys its matching credential really has, and partial requests name at least one key", () => {
     for (const a of ASKS) for (const dataType of ["FULL_DATA", "PARTIAL_DATA"] as const) {
-      const k = askKeys(a.id, dataType);
+      const k = resolveAsk({ template: a.id, dataType });
       expect(k.search.length, a.id).toBeGreaterThan(0);
       if (dataType === "PARTIAL_DATA") expect(k.requested.length, a.id).toBeGreaterThan(0);
-      expect(askKeyProblems(a.id, k.search, k.requested), `${a.id} ${dataType}`).toEqual([]);
+      expect(askKeyProblems(a.matches, k.search.map((e) => e.key), k.requested), `${a.id} ${dataType}`).toEqual([]);
     }
+  });
+  it("Monkins's example: the name from a credential titled Proof of personhood, signed by its issuer (contract variants C and D)", () => {
+    const k = resolveAsk({ template: "personhood-name" });
+    expect(k).toMatchObject({ requestType: "ATTESTATION", dataType: "PARTIAL_DATA", credential: "proof-of-personhood", issuer: "iLDXrgGXHxQRaQ9x7AAWKortf7T98YZ1Tn", auth: true });
+    expect(k.search).toEqual([{ key: keyId("ATTESTATION_NAME"), value: "Proof of personhood" }]);
+    expect(k.requested).toEqual([keyId("ATTESTATION_NAME"), keyId("IDENTITY_FIRSTNAME"), keyId("IDENTITY_LASTNAME")]);
+    // The page's form: a template, a title, selected fields by key name; no title finds the credential type.
+    expect(resolveAsk({ credential: "uk-passport", fields: ["vrsc::identity.firstname", "IDENTITY_LASTNAME"], issuer: "" })).toMatchObject({ dataType: "PARTIAL_DATA", requested: [keyId("IDENTITY_FIRSTNAME"), keyId("IDENTITY_LASTNAME")] });
+    expect(resolveAsk({ credential: "uk-passport", title: "" }).search).toEqual([{ key: keyId("ATTESTATION_TYPE"), value: "credential/uk-passport" }]);
+  });
+  it("refuses what the contract refuses to build (section 5)", () => {
+    expect(() => resolveAsk({ credential: "uk-passport", dataType: "PARTIAL_DATA" })).toThrow(/at least one field/);
+    expect(() => resolveAsk({ credential: "uk-passport", fields: ["IDENTITY_FIRSTNAME", "vrsc::identity.firstname"] })).toThrow(/twice/);
+    expect(() => resolveAsk({ credential: "uk-passport", fields: ["IDENTITY_FIRSTNAME"], dataType: "FULL_DATA" })).toThrow(/only for selected fields/);
+    expect(() => resolveAsk({ credential: "humanpass", fields: ["IDENTITY_FIRSTNAME"] })).toThrow(/is not in humanpass/);
+  });
+  it("knows which wallet accepts which variant", () => {
+    const v = (requestType: any, dataType: any, requested: string[] = []) => [walletAccepts({ requestType, dataType }), partialWalletAccepts({ requestType, dataType, requested })];
+    expect(v("CREDENTIAL", "FULL_DATA")).toEqual([true, true]);
+    expect(v("ATTESTATION", "FULL_DATA")).toEqual([false, true]);
+    expect(v("ATTESTATION", "PARTIAL_DATA", ["a"])).toEqual([false, true]);
+    expect(v("CREDENTIAL", "PARTIAL_DATA", ["a"])).toEqual([false, true]);
+    expect(v("CLAIM", "FULL_DATA")).toEqual([false, false]);
+    expect(v("ATTESTATION", "COLLECTION")).toEqual([false, false]);
+    expect(v("ATTESTATION", "PARTIAL_DATA", ["a", "a"])).toEqual([false, false]);
   });
 });
 
@@ -177,10 +202,10 @@ describe("check verdict (finding 8a)", () => {
 
 describe("review fixes", () => {
   it("a request key missing from the saved credential is a problem, even when the default template has it", () => {
-    const k = askKeys("first-last-name", "FULL_DATA");
+    const k = { search: [keyId("IDENTITY_FIRSTNAME"), keyId("IDENTITY_LASTNAME")], requested: [] };
     const t = getTemplate("uk-passport");
     const saved = buildLeaves({ template: t, fields: t.fields.filter((f) => f.ref !== "IDENTITY_LASTNAME"), issuer: { address: "a", fqn: "a@" }, recipientLeaf: "x", issueDate: "", expiryDate: "", visuals: DEFAULT_VISUALS["uk-passport"] }, "id").map((l) => l.key);
-    expect(askKeyProblems("first-last-name", k.search, k.requested, saved)).toEqual([`search key ${keyId("IDENTITY_LASTNAME")} is not in uk-passport`]);
+    expect(askKeyProblems("uk-passport", k.search, k.requested, saved)).toEqual([`search key ${keyId("IDENTITY_LASTNAME")} is not in uk-passport`]);
   });
   it("a cleared field is not a leaf, so only the saved credential can tell", () => {
     const t = getTemplate("uk-passport");

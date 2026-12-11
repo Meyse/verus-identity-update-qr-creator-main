@@ -6,7 +6,7 @@ import {
   BigNumber, CompactIAddressObject, DataDescriptor, DataDescriptorOrdinalVDXFObject, DataResponseDetails, DataResponseOrdinalVDXFObject,
   EHashTypes, GenericRequest, GenericResponse, ResponseURI, UserDataRequestOrdinalVDXFObject, VerifiableSignatureData,
 } from "verus-typescript-primitives";
-import { askKeys } from "../src/asks.js";
+import { keyId } from "../src/keys.js";
 import { responseUriProblems } from "../src/check.js";
 import { OUT_DIR, VRSCTEST_SYSTEM_ID } from "../src/config.js";
 import type { Manifest } from "../src/make.js";
@@ -22,10 +22,9 @@ const compact = (a: string) => CompactIAddressObject.fromAddress(a, "VRSCTEST");
 
 /** A share request as make.ts writes it (unsigned here: the request signature is not what these tests prove). */
 function shareRequest(id: string, opts: { encryptTo?: boolean } = {}) {
-  const keys = askKeys("prove-18", "FULL_DATA");
   const request = new GenericRequest({
     flags: GenericRequest.FLAG_IS_TESTNET, requestID: newRequestId("test"), createdAt: new BigNumber(1_800_000_000),
-    details: userDataDetails({ requestType: "CREDENTIAL", dataType: "FULL_DATA", keys: keys.search }),
+    details: userDataDetails({ requestType: "CREDENTIAL", dataType: "FULL_DATA", search: [{ key: keyId("IDENTITY_OVER18") }] }),
     responseURIs: responseURIsFor("post", `http://127.0.0.1:8790/response/${id}`),
   } as any);
   request.setFlags();
@@ -62,7 +61,7 @@ const fakeDaemon = (over: Partial<ResponseDaemon> = {}): ResponseDaemon => ({
   decrypt: async () => { throw new Error("no key"); },
   checkCredential: async () => ({ reasons: [], notes: [], issuer: ISSUER, leaves: [
     { key: RECIPIENT_KEY(), mimetype: "text/plain", message: SIGNER, salt: "", keySigned: true },
-    { key: askKeys("prove-18", "FULL_DATA").search[0], mimetype: "text/plain", message: "true", salt: "", keySigned: true },
+    { key: keyId("IDENTITY_OVER18"), mimetype: "text/plain", message: "true", salt: "", keySigned: true },
   ] }),
   ...over,
 });

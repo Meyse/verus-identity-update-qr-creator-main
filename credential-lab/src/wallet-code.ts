@@ -9,10 +9,39 @@ import os from "node:os";
 import path from "node:path";
 import ts from "typescript";
 
-export const WALLET = path.resolve(process.env.WALLET_DIR || path.join(os.homedir(), "dev", "valu-wallet"));
-export const walletRequire = createRequire(path.join(WALLET, "package.json"));
+/** The wallet checkout: `--wallet <path>` (useWallet), else WALLET_DIR, else ~/dev/valu-wallet. */
+export let WALLET = path.resolve(process.env.WALLET_DIR || path.join(os.homedir(), "dev", "valu-wallet"));
+export let walletRequire = createRequire(path.join(WALLET, "package.json"));
 
 const cache = new Map<string, any>();
+
+/**
+ * Loads the wallet code from another checkout (for example a worktree of the wallet branch with partial sharing).
+ * Call it before any wallet file is loaded. The checkout needs its dependencies installed.
+ */
+export function useWallet(dir: string): void {
+  const resolved = path.resolve(dir.replace(/^~(?=$|\/)/, os.homedir()));
+  if (!fs.existsSync(path.join(resolved, "package.json"))) throw new Error(`${resolved} is not a wallet checkout (no package.json).`);
+  if (!fs.existsSync(path.join(resolved, "node_modules"))) throw new Error(`${resolved} has no node_modules. Install its dependencies first.`);
+  WALLET = resolved;
+  walletRequire = createRequire(path.join(WALLET, "package.json"));
+  cache.clear();
+}
+
+/** The wallet checkout's branch and commit, for the report (read from .git; no git command). */
+export function walletVersion(): string {
+  try {
+    let gitDir = path.join(WALLET, ".git");
+    if (fs.statSync(gitDir).isFile()) gitDir = path.resolve(WALLET, fs.readFileSync(gitDir, "utf8").replace(/^gitdir:\s*/, "").trim());
+    const head = fs.readFileSync(path.join(gitDir, "HEAD"), "utf8").trim();
+    if (!head.startsWith("ref: ")) return head.slice(0, 8);
+    const ref = head.slice(5);
+    const common = fs.existsSync(path.join(gitDir, "commondir")) ? path.resolve(gitDir, fs.readFileSync(path.join(gitDir, "commondir"), "utf8").trim()) : gitDir;
+    const file = [path.join(gitDir, ref), path.join(common, ref)].find((f) => fs.existsSync(f));
+    const sha = file ? fs.readFileSync(file, "utf8").trim() : (fs.readFileSync(path.join(common, "packed-refs"), "utf8").split("\n").find((l) => l.endsWith(` ${ref}`)) ?? "").split(" ")[0];
+    return `${ref.replace("refs/heads/", "")} ${sha.slice(0, 8)}`;
+  } catch { return "unknown version"; }
+}
 
 /**
  * Replaces one wallet file with a stand-in before anything loads it (used by `pnpm respond` for the

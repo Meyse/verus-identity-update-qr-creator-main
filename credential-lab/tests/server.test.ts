@@ -45,4 +45,26 @@ describe("server guards", () => {
     expect(await raw("GET // HTTP/1.1")).toMatch(/^HTTP\/1.1 400/);
     expect((await fetch(`http://127.0.0.1:${port}/nope`)).status).toBe(404);
   });
+  it("refuses a body over the size limit with 413", async () => {
+    const r = await fetch(`http://127.0.0.1:${port}/api/ask`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: "x".repeat(200_000) }) });
+    expect(r.status).toBe(413);
+  });
+});
+
+describe("public lab switch (LAB_PUBLIC)", () => {
+  const caller = (remoteAddress: string, headers: Record<string, string>) => ({ socket: { remoteAddress, localPort: 3100 }, headers }) as any;
+  const tailnet = { host: "100.107.73.52:3100" };
+  it("off: a caller that is not on the loopback is refused", () => {
+    expect(refuseCaller(caller("100.107.73.52", tailnet), true, false, "http://100.107.73.52:3100")).toBe("local only");
+  });
+  it("on: a caller that is not on the loopback, and a forwarded request, are accepted", () => {
+    expect(refuseCaller(caller("100.107.73.52", tailnet), true, true, "http://100.107.73.52:3100")).toBeNull();
+    expect(refuseCaller(caller("127.0.0.1", { host: "127.0.0.1:3100", "x-forwarded-for": "203.0.113.9", "x-forwarded-host": "showcase.valu.earth" }), true, true, "https://showcase.valu.earth/qr-code-generator-app")).toBeNull();
+  });
+  it("on: a browser call from another site is still refused; the public origin's own page is accepted", () => {
+    const origin = "https://showcase.valu.earth/qr-code-generator-app";
+    expect(refuseCaller(caller("10.0.0.5", { host: "internal:3100", origin: "https://evil.example" }), true, true, origin)).toBe("cross-origin request");
+    expect(refuseCaller(caller("10.0.0.5", { host: "internal:3100", "sec-fetch-site": "cross-site" }), true, true, origin)).toBe("cross-site request");
+    expect(refuseCaller(caller("10.0.0.5", { host: "internal:3100", origin: "https://showcase.valu.earth", "sec-fetch-site": "same-origin" }), true, true, origin)).toBeNull();
+  });
 });

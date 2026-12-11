@@ -51,7 +51,7 @@
   // ── Render ──────────────────────────────────────────────────────────
 
   const summary = () => {
-    if (kind === "ask") return $("lab-ask").selectedOptions[0]?.textContent || "";
+    if (kind === "ask") return askLabel();
     return $("lab-template").selectedOptions[0]?.textContent || "";
   };
 
@@ -91,8 +91,10 @@
     if (focusTarget) focusTarget.focus();
   };
 
-  const unavailable = (text) => {
+  const unavailable = (text, title = "The credential lab is not available here", canRetry = false) => {
+    $("lab-unavailable-title").textContent = title;
     $("lab-unavailable-text").textContent = text;
+    $("lab-unavailable-actions").hidden = !canRetry;
     $("lab-unavailable").hidden = false;
     ["lab-step1", "lab-step2", "lab-step3", "lab-asks"].forEach((id) => { $(id).hidden = true; });
   };
@@ -131,11 +133,44 @@
     $("lab-make-offer").textContent = t.kind === "pass" ? "Make pass" : "Make credential";
   };
 
+  // ── Share request details ───────────────────────────────────────────
+
+  const askTemplate = () => options.templates.find((x) => x.id === $("lab-ask-credential").value);
+  const askShare = () => view.querySelector('input[name="lab-ask-share"]:checked')?.value || "whole";
+  const askFields = () => Array.from($("lab-ask-fields").querySelectorAll("input:checked")).map((input) => input.value);
+  const askLabel = () => {
+    const t = askTemplate();
+    if (!t) return "";
+    const title = $("lab-ask-title").value.trim() || t.title;
+    const n = askFields().length;
+    return askShare() === "fields" ? `${title}: ${n} field${n === 1 ? "" : "s"}` : `${title}: whole credential`;
+  };
+
+  const renderShare = () => { $("lab-ask-fields-set").hidden = askShare() !== "fields"; };
+
+  // A template sets the title, the issuers to pick from and the fields (its signed leaves).
+  const renderAskCredential = () => {
+    const t = askTemplate();
+    if (!t) return;
+    $("lab-ask-title").value = t.title;
+    const issuers = [...options.identities];
+    if (!issuers.some((i) => i.address === t.defaultIssuer.address)) issuers.push({ address: t.defaultIssuer.address, name: t.defaultIssuer.name.replace(/@$/, "") });
+    $("lab-ask-issuer").replaceChildren(el("option", { value: "", textContent: "Any issuer" }),
+      ...issuers.map((i) => el("option", { value: i.address, textContent: `${i.name}@ (${i.address})` })));
+    $("lab-ask-fields").replaceChildren(...t.leaves.map((leaf) => {
+      const input = el("input", { type: "checkbox", value: leaf.key });
+      input.dataset.ref = leaf.ref;
+      // Break long key names only after a dot or "::".
+      const name = el("span", { className: "key" });
+      leaf.name.split(/(?<=\.|::)/).forEach((part, i) => { if (i) name.append(el("wbr")); name.append(part); });
+      return el("label", { className: "check" }, input, el("span", {}, leaf.label, name));
+    }));
+    renderShare();
+  };
+
   const renderAsk = () => {
-    const a = options.asks.find((x) => x.id === $("lab-ask").value);
-    if (!a) return;
-    fillIdentities($("lab-signer"), a.defaultSigner);
-    $("lab-variant").value = `${a.ask.requestType} ${a.ask.dataType}`;
+    fillIdentities($("lab-signer"), options.asks[0]?.defaultSigner);
+    renderAskCredential();
   };
 
   const fillTemplates = () => {
@@ -155,6 +190,7 @@
     if (kind === "ask") {
       askForm.reset();
       renderAsk();
+      renderShare();
     } else {
       $("lab-template").selectedIndex = 0;
       renderTemplate();
@@ -172,6 +208,11 @@
       field.value = value;
       fire(field);
       openMore(field);
+    });
+    // fields: key names (IDENTITY_FIRSTNAME, …) to tick for "Selected fields".
+    (example.fields || []).forEach((ref) => {
+      const box = $("lab-ask-fields").querySelector(`input[data-ref="${ref}"]`);
+      if (box) box.checked = true;
     });
   };
 
@@ -207,11 +248,17 @@
     if (id !== "ask") fillTemplates();
     buildExamples();
     setState("form");
-    const first = view.querySelector("#lab-examples .ex") || (id === "ask" ? $("lab-ask") : $("lab-template"));
+    const first = view.querySelector("#lab-examples .ex") || (id === "ask" ? $("lab-ask-credential") : $("lab-template"));
     first?.focus();
   };
 
   kindButtons.forEach((b) => b.addEventListener("click", () => pickKind(b.dataset.labKind)));
+
+  $("lab-reload").addEventListener("click", () => {
+    $("lab-reload").disabled = true;
+    loading ??= load();
+    loading.finally(() => { $("lab-reload").disabled = false; });
+  });
 
   view.addEventListener("click", (event) => {
     const target = event.target.closest("[data-lab-goto]");
@@ -360,7 +407,7 @@
     render();
     if (askCount === 0) return;
     $("lab-ask-list").replaceChildren(...list.map((m) => {
-      const title = options.asks.find((a) => a.id === m.template)?.title ?? m.template;
+      const title = m.label ?? options.asks.find((a) => a.id === m.template)?.title ?? m.template;
       const time = new Date(m.createdAt * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       const button = el("button", { type: "button" },
         el("span", { textContent: `${title} · ${time}` }),
@@ -387,18 +434,33 @@
 
   const openAsk = (m) => {
     if (kind !== "ask") { kind = "ask"; buildExamples(); }
-    if (m.template && $("lab-ask").querySelector(`option[value="${m.template}"]`)) {
-      $("lab-ask").value = m.template;
-      renderAsk();
-    }
-    // Edit then shows the settings this request was made with.
+    // Edit then shows the settings this request was made with. Requests made before partial sharing name a preset only.
+    const credential = m.credential ?? options.asks.find((a) => a.id === m.template)?.matches;
     const restore = (id, value) => {
-      if (value && $(id).querySelector(`option[value="${value}"]`)) $(id).value = value;
+      if (value !== undefined && $(id).querySelector(`option[value="${value}"]`)) $(id).value = value;
     };
+    if (credential && $("lab-ask-credential").querySelector(`option[value="${credential}"]`)) {
+      $("lab-ask-credential").value = credential;
+      renderAskCredential();
+      $("lab-ask-title").value = m.searchTitle ?? "";
+      // An issuer this daemon cannot sign for (a request made on the command line) still has to stay selected.
+      const issuerSelect = $("lab-ask-issuer");
+      if (m.requiredIssuer && !issuerSelect.querySelector(`option[value="${m.requiredIssuer}"]`)) {
+        issuerSelect.append(el("option", { value: m.requiredIssuer, textContent: m.requiredIssuer }));
+      }
+      restore("lab-ask-issuer", m.requiredIssuer ?? "");
+      const partial = m.dataType === "PARTIAL_DATA";
+      view.querySelector(`input[name="lab-ask-share"][value="${partial ? "fields" : "whole"}"]`).checked = true;
+      const keys = new Set(m.requestedKeys || []);
+      $("lab-ask-fields").querySelectorAll("input").forEach((box) => { box.checked = keys.has(box.value); });
+      renderShare();
+    }
     restore("lab-signer", m.issuer);
     restore("lab-response", m.response || "none");
-    if (m.requestType && m.dataType) restore("lab-variant", `${m.requestType} ${m.dataType}`);
-    const accepts = m.walletAccepts ? "Today's wallet accepts this request." : "Today's wallet refuses this request: it accepts only Credential with full data.";
+    restore("lab-request-type", m.requestType);
+    const verdict = (yes) => (yes ? "accepts" : "refuses");
+    // Requests made before partial sharing record only today's wallet.
+    const accepts = `Today's wallet ${verdict(m.walletAccepts)}.${m.walletAcceptsPartial === undefined ? "" : ` The wallet with partial sharing ${verdict(m.walletAcceptsPartial)}.`}`;
     const reply = m.response === "none" || !m.response
       ? "No response address: the wallet signs and sends nothing."
       : `Response by ${m.response === "post" ? "POST" : "redirect"} to ${m.responseUrl}`;
@@ -414,8 +476,22 @@
   const makeAsk = async () => {
     if (busy) return;
     const status = $("lab-ask-status");
-    const [requestType, dataType] = $("lab-variant").value.split(" ");
-    const body = { template: $("lab-ask").value, signer: $("lab-signer").value, requestType, dataType, response: $("lab-response").value };
+    const fields = askShare() === "fields" ? askFields() : [];
+    if (askShare() === "fields" && fields.length === 0) {
+      status.textContent = "Tick at least one field.";
+      $("lab-ask-fields").querySelector("input")?.focus();
+      return;
+    }
+    const body = {
+      credential: $("lab-ask-credential").value,
+      title: $("lab-ask-title").value.trim(),
+      issuer: $("lab-ask-issuer").value,
+      fields,
+      dataType: fields.length ? "PARTIAL_DATA" : "FULL_DATA",
+      requestType: $("lab-request-type").value,
+      signer: $("lab-signer").value,
+      response: $("lab-response").value
+    };
     status.textContent = "Signing with the daemon…";
     setBusy(true);
     try {
@@ -432,13 +508,16 @@
   };
 
   askForm.addEventListener("submit", (event) => { event.preventDefault(); makeAsk(); });
-  $("lab-ask").addEventListener("change", renderAsk);
+  $("lab-ask-credential").addEventListener("change", renderAskCredential);
+  view.querySelectorAll('input[name="lab-ask-share"]').forEach((radio) => radio.addEventListener("change", () => { renderShare(); $("lab-ask-status").textContent = ""; }));
+  $("lab-ask-fields").addEventListener("change", () => { $("lab-ask-status").textContent = ""; });
   $("lab-template").addEventListener("change", renderTemplate);
 
   // ── Start ───────────────────────────────────────────────────────────
 
   const load = async () => {
-    if (window.self !== window.top) {
+    // A local lab signs with this computer's identities: no frame (clickjacking). A public lab may be embedded.
+    if (window.self !== window.top && view.dataset.labPublic !== "true") {
       unavailable("The credential lab does not run inside a frame. Open this page in its own browser tab.");
       return;
     }
@@ -446,16 +525,23 @@
       options = await get("api/options");
     } catch (error) {
       loading = null; // the next visit to the view tries again
-      unavailable(error.status === 403
-        ? `The credential lab answers only on the computer that runs it, when this page is opened directly at http://127.0.0.1 or http://localhost with the server's port. Reason: ${error.message}.`
-        : `The credential lab could not start: ${error.message}`);
+      if (error.status === 403) {
+        unavailable(`The credential lab answers only on the computer that runs it, when this page is opened directly at http://127.0.0.1 or http://localhost with the server's port. Reason: ${error.message}.`);
+      } else if (error.status === 503) {
+        unavailable(error.message, "The Verus daemon does not answer", true);
+      } else {
+        unavailable(error.message, "The credential lab could not start", true);
+      }
       return;
     }
     available();
     $("lab-cases").replaceChildren(...options.badCases.map((c, index) => el("label", {},
       el("input", { type: "radio", name: "lab-case", value: c.id, checked: index === 0 }),
       c.id === "none" ? "Good" : c.id[0].toUpperCase() + c.id.slice(1).replace(/-/g, " "))));
-    $("lab-ask").replaceChildren(...options.asks.map((a) => el("option", { value: a.id, textContent: a.title })));
+    const group = (label, list) => el("optgroup", { label }, ...list.map((t) => el("option", { value: t.id, textContent: t.title })));
+    $("lab-ask-credential").replaceChildren(
+      group("Credentials", options.templates.filter((t) => t.kind === "credential")),
+      group("Passes", options.templates.filter((t) => t.kind === "pass")));
     renderAsk();
     $("lab-recipient").value = storage.get("qr-creator.lab-recipient") || options.defaultRecipient || "";
     $("lab-origin").textContent = `QR codes, hosted data and responses use ${options.publicOrigin}. A phone must reach this address.`;

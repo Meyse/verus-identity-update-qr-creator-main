@@ -358,6 +358,13 @@ pre.code {
 .lab-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--s3); }
 .lab-fields .key { font-family: var(--mono); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .qr.zoom { cursor: zoom-in; }
+/* Fields to ask for: a checkbox per signed leaf, its key name under the label. */
+.lab-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--s1) var(--s4); }
+.lab-pick .check { align-items: flex-start; width: auto; padding: var(--s1) 0; }
+.lab-pick .check input { margin-top: 2px; }
+.lab-pick .check span { display: grid; min-width: 0; }
+.lab-pick .key { font-family: var(--mono); font-size: 12px; color: var(--muted); overflow-wrap: break-word; }
+.resp-notes { margin: 0; padding-left: var(--s5); color: var(--muted); font-size: 13px; display: grid; gap: var(--s1); }
 .lab-checks { margin: 0; padding-left: var(--s5); color: var(--muted); font-size: 13px; display: grid; gap: var(--s1); }
 .status.ok { color: var(--ok); }
 .status.bad { color: var(--err); }
@@ -394,8 +401,8 @@ pre.code {
 .resp-who { overflow-wrap: anywhere; }
 .resp-who .addr, .resp-mono { font-family: var(--mono); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .resp-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
-.resp-checks li { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: var(--s2); align-items: baseline; font-size: 13px; }
-.resp-checks .verdict { font-size: 12px; font-weight: 600; text-align: center; border-radius: 999px; padding: 2px var(--s2); border: 1px solid var(--line); }
+.resp-checks li { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: var(--s2); align-items: baseline; font-size: 13px; }
+.resp-checks .verdict { font-size: 12px; font-weight: 600; text-align: center; border-radius: 999px; padding: 2px var(--s2); border: 1px solid var(--line); white-space: nowrap; }
 .resp-checks .verdict.pass { color: var(--ok); border-color: var(--ok); }
 .resp-checks .verdict.fail { color: var(--err); border-color: var(--err); background: var(--err-soft); }
 .resp-checks .verdict.none { color: var(--muted); }

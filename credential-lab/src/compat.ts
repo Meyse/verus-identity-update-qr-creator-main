@@ -5,13 +5,18 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { parseArgs } from "node:util";
 import * as NEW from "verus-typescript-primitives";
 import { decodePacket } from "./attestation.js";
-import { listManifests, readHostedHex, type Manifest } from "./make.js";
+import { accepts, WALLETS, type WalletKind } from "./asks.js";
+import { askSpecOf, listManifests, readHostedHex, type Manifest } from "./make.js";
 import { verusIdClient } from "./rpc.js";
-import { loadWalletFile, WALLET, walletRequire } from "./wallet-code.js";
+import { loadWalletFile, useWallet, WALLET, walletRequire, walletVersion } from "./wallet-code.js";
 
-const OLD: typeof NEW = walletRequire("verus-typescript-primitives");
+/** The wallet's library copy; set in main() after --wallet. */
+let OLD: typeof NEW;
+/** Which wallet's verdicts the outputs are compared with: today's wallet, or the wallet with partial sharing. */
+let EXPECT: WalletKind = "today";
 const V = "src/utils/deeplink/validator";
 
 /**
@@ -27,6 +32,7 @@ function walletVerdict(old: any, m: Manifest): string {
   const mmrCheck = loadWalletFile("src/utils/attestations/validateMmr");
   try {
     grouping.validateGenericRequestGroupings(old.details);
+    if (m.type === "ask") assertOneShareRequest(old);
     old.details.forEach((d: any, i: number) => {
       if (d instanceof OLD.UserDataRequestOrdinalVDXFObject) userData.validateUserDataRequestVDXFObject(old, i);
       else if (d instanceof OLD.DataPacketRequestOrdinalVDXFObject) dataPacket.validateDataPacketRequestVDXFObject(old, i);
@@ -45,6 +51,23 @@ function walletVerdict(old: any, m: Manifest): string {
     if (e instanceof TypeError || e instanceof ReferenceError || e instanceof SyntaxError) throw new Error(`wallet validator failed to run: ${e.message}`);
     return `reject: ${(e as Error).message}`;
   }
+}
+
+/**
+ * The redesigned share sheet takes one UserDataRequest with at most one Authentication detail
+ * (credentialOffer.js classifyRequest). Its own classifier runs when the checkout has it and it loads in Node.
+ */
+function assertOneShareRequest(old: any) {
+  const file = "src/redesign/credentials/credentialOffer";
+  let offer: any = null;
+  if (fs.existsSync(path.join(WALLET, `${file}.js`))) { try { offer = loadWalletFile(file); } catch { offer = null; } }
+  if (typeof offer?.classifyRequest === "function") {
+    const kind = offer.classifyRequest(old);
+    if (kind !== offer.REQUEST_KIND?.share) throw new Error(`the share sheet does not take this request (classifyRequest: ${String(kind)})`);
+    return;
+  }
+  const rest = old.details.filter((d: any) => !(d instanceof OLD.AuthenticationRequestOrdinalVDXFObject));
+  if (rest.length !== 1 || old.details.length - rest.length > 1) throw new Error("not one UserDataRequest with at most one Authentication detail");
 }
 
 /**
@@ -81,11 +104,11 @@ async function compare(m: Manifest, oldClient: any): Promise<string[]> {
   if (oldSigOk === false) issues.push("old verusid-ts-client says the request signature is invalid");
 
   const verdict = walletVerdict(old, m);
-  const want = m.type === "ask" ? m.walletAccepts === true : true;
+  const want = m.type === "ask" ? wantAccept(m) : true;
   issues.push(`${(verdict === "accept") === want ? "WALLET" : "WALLET-UNEXPECTED"} validators: ${verdict} (expected ${want ? "accept" : "reject"})`);
 
   if (m.type === "ask") {
-    if (!(old.details[0] instanceof OLD.UserDataRequestOrdinalVDXFObject)) issues.push("old library does not read the detail as a UserDataRequest");
+    if (!old.details.some((d: any) => d instanceof OLD.UserDataRequestOrdinalVDXFObject)) issues.push("old library does not read a detail as a UserDataRequest");
     const uris = (r: any) => (r.hasResponseURIs() ? r.responseURIs ?? [] : []).map((u: any) => `${u.type.toString()} ${u.getUriString()}`);
     if (JSON.stringify(uris(old)) !== JSON.stringify(uris(fresh))) issues.push("old library reads different response URIs");
     const { pick, how } = walletResponseUri(old);
@@ -123,7 +146,19 @@ async function compare(m: Manifest, oldClient: any): Promise<string[]> {
   return issues;
 }
 
+/** The verdict a request must get from the chosen wallet. Manifests made before the partial change lack the field: the rule decides. */
+function wantAccept(m: Manifest): boolean {
+  if (EXPECT === "today") return m.walletAccepts === true;
+  return m.walletAcceptsPartial ?? accepts("partial", { requestType: m.requestType!, dataType: m.dataType!, requested: m.requestedKeys ?? askSpecOf(m).requested });
+}
+
 async function main() {
+  const { values: v } = parseArgs({ options: { wallet: { type: "string" }, expect: { type: "string" } } });
+  if (v.expect && !(v.expect in WALLETS)) throw new Error(`--expect takes ${Object.keys(WALLETS).join(" or ")}`);
+  if (v.wallet) useWallet(v.wallet);
+  EXPECT = (v.expect as WalletKind) ?? "today";
+  OLD = walletRequire("verus-typescript-primitives");
+  console.log(`wallet code: ${WALLET} (${walletVersion()}); expected verdicts: ${WALLETS[EXPECT]}`);
   console.log(`wallet libraries: verus-typescript-primitives ${lockPin("verus-typescript-primitives")}, verusid-ts-client ${lockPin("verusid-ts-client")}`);
   const oldClient = await verusIdClient(walletRequire("verusid-ts-client"));
   const manifests = listManifests();
