@@ -516,7 +516,8 @@
   // ── Start ───────────────────────────────────────────────────────────
 
   const load = async () => {
-    if (window.self !== window.top) {
+    // A local lab signs with this computer's identities: no frame (clickjacking). A public lab may be embedded.
+    if (window.self !== window.top && view.dataset.labPublic !== "true") {
       unavailable("The credential lab does not run inside a frame. Open this page in its own browser tab.");
       return;
     }

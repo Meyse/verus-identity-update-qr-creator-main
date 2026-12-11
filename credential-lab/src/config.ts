@@ -14,3 +14,11 @@ export const PUBLIC_ORIGIN = (process.env.PUBLIC_ORIGIN?.trim() || `http://127.0
 
 export const DAEMON_CONF = process.env.VRSCTEST_CONF?.trim() ||
   path.join(os.homedir(), "Library", "Application Support", "Komodo", "vrsctest", "vrsctest.conf");
+
+/**
+ * LAB_PUBLIC=1: the lab answers every caller, also through a proxy (a hosted tool). Off by default: then only this
+ * computer may make outputs. The lab still signs only on VRSCTEST, so any visitor can make it sign test outputs.
+ */
+export const LAB_PUBLIC = process.env.LAB_PUBLIC?.trim() === "1";
+/** Public lab only: the most outputs kept in OUT_DIR; the oldest go first. */
+export const LAB_MAX_OUTPUTS = Math.floor(Number(process.env.LAB_MAX_OUTPUTS)) > 0 ? Math.floor(Number(process.env.LAB_MAX_OUTPUTS)) : 300;

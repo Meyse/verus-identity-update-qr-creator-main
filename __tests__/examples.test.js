@@ -340,7 +340,11 @@ describe("credential lab", () => {
     const dom = new JSDOM(html, {
       url: `${labBase}#lab`, runScripts: "dangerously", resources: "usable", pretendToBeVisual: true,
       beforeParse(window) {
-        window.fetch = (input, init) => fetch(new URL(String(input), window.document.baseURI), init);
+        // As above: the requests API goes to the in-process server (mocked RPC), not to the real daemon.
+        window.fetch = (input, init) => {
+          const url = new URL(String(input), window.document.baseURI);
+          return fetch(url.pathname.startsWith("/api/") ? new URL(url.pathname + url.search, base) : url, init);
+        };
         window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
       }
     });

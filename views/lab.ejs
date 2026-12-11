@@ -5,7 +5,7 @@
     { id: "ask", name: "Share request", desc: "Ask a wallet to share a credential." }
   ];
 %>
-<main class="steps" id="view-lab" hidden>
+<main class="steps" id="view-lab"<% if (typeof labPublic !== "undefined" && labPublic) { %> data-lab-public="true"<% } %> hidden>
   <div class="notice" id="lab-unavailable" role="alert" hidden>
     <b id="lab-unavailable-title">The credential lab is not available here</b>
     <p class="meta" id="lab-unavailable-text"></p>

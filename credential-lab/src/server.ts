@@ -4,10 +4,10 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { ASKS, templateLeaves } from "./asks.js";
 import { checkManifest } from "./check.js";
-import { HOST, PORT, PUBLIC_ORIGIN, ROOT, OUT_DIR } from "./config.js";
+import { HOST, LAB_PUBLIC, PORT, PUBLIC_ORIGIN, ROOT, OUT_DIR } from "./config.js";
 import { keyId } from "./keys.js";
 import { GENERIC_RESPONSE_DEEPLINK_VDXF_KEY } from "verus-typescript-primitives";
-import { BAD_CASES, EXPECTED, listManifests, makeAsk, makeOffer, readHostedHex, readManifest } from "./make.js";
+import { askSpecOf, BAD_CASES, EXPECTED, listManifests, makeAsk, makeOffer, pruneOutputs, readHostedHex, readManifest } from "./make.js";
 import { ResponseRefused } from "./response.js";
 import { liveDaemon } from "./response-live.js";
 import { MAX_RESPONSE_BYTES, receiveResponse, responseState, type ResponseState } from "./response-store.js";
@@ -19,9 +19,16 @@ const json = (res: http.ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
   res.end(JSON.stringify(body));
 };
+/** A JSON body of a management call: at most 100 kB; a larger one is refused (413) and the rest is discarded. */
+const MAX_JSON_BYTES = 100_000;
 const readBody = (req: http.IncomingMessage) => new Promise<any>((resolve, reject) => {
-  let s = ""; req.on("data", (c) => { s += c; if (s.length > 100_000) req.destroy(); });
-  req.on("end", () => { try { resolve(s ? JSON.parse(s) : {}); } catch (e) { reject(e); } }); req.on("error", reject);
+  let s = ""; let over = false;
+  req.on("data", (c) => {
+    if (over) return;
+    s += c;
+    if (s.length > MAX_JSON_BYTES) { over = true; s = ""; reject(new ResponseRefused(413, "The request is too large.")); }
+  });
+  req.on("end", () => { if (over) return; try { resolve(s ? JSON.parse(s) : {}); } catch (e) { reject(e); } }); req.on("error", reject);
 });
 
 /** Reads a raw body up to `limit` bytes; a larger body is refused (413) without reading the rest. */
@@ -35,9 +42,9 @@ const readRaw = (req: http.IncomingMessage, limit: number) => new Promise<Buffer
 function landingPage(id: string, state: ResponseState | null, error?: string): string {
   const data = JSON.stringify({ id, state, error: error ?? null }).replace(/</g, "\\u003c");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Response received</title><link rel="stylesheet" href="/result.css"></head>
+<title>Response received</title><link rel="stylesheet" href="../result.css"></head>
 <body><main class="landing"><h1 id="headline">Response</h1><div id="result"></div></main>
-<script type="application/json" id="data">${data}</script><script src="/result.js"></script>
+<script type="application/json" id="data">${data}</script><script src="../result.js"></script>
 <script>renderLanding(JSON.parse(document.getElementById("data").textContent));</script></body></html>`;
 }
 
@@ -52,24 +59,32 @@ const PUBLIC_FILES: Record<string, (res: http.ServerResponse) => void> = {
 
 /**
  * Management routes (page, make, check) answer only this machine, and only the tool's own page or a
- * non-browser caller. Another web page open in a browser on this Mac can reach 127.0.0.1 too, so the
+ * non-browser caller. With LAB_PUBLIC=1 (a hosted lab) they answer every caller, also through a proxy,
+ * but a browser call must still come from the public origin's own page (or this server's Host). Another web page open in a browser on this Mac can reach 127.0.0.1 too, so the
  * socket address alone is not enough: the Host header must name the loopback (stops DNS rebinding),
  * and an Origin or Sec-Fetch-Site header, when a browser sends one, must be this page's own origin.
  * Returns the reason to refuse, or null.
  */
 const FORWARD_HEADERS = ["forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip", "via"];
 
-export function refuseCaller(req: http.IncomingMessage, api: boolean): string | null {
-  if (!["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress ?? "")) return "local only";
-  // A local reverse proxy makes every caller look local: refuse anything a proxy forwarded.
-  if (FORWARD_HEADERS.some((h) => req.headers[h] !== undefined)) return "forwarded request";
-  const port = req.socket.localPort;
-  const names = ["127.0.0.1", "localhost", "[::1]"];
-  const hosts = names.flatMap((n) => (port === 80 ? [n, `${n}:80`] : [`${n}:${port}`]));
-  if (!hosts.includes(req.headers.host ?? "")) return "foreign Host header";
+export function refuseCaller(req: http.IncomingMessage, api: boolean, publicMode = LAB_PUBLIC, publicOrigin = PUBLIC_ORIGIN): string | null {
+  let origins: string[];
+  if (publicMode) {
+    const host = req.headers.host ?? "";
+    origins = [new URL(publicOrigin).origin, ...(host ? [`http://${host}`, `https://${host}`] : [])];
+  } else {
+    if (!["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress ?? "")) return "local only";
+    // A local reverse proxy makes every caller look local: refuse anything a proxy forwarded.
+    if (FORWARD_HEADERS.some((h) => req.headers[h] !== undefined)) return "forwarded request";
+    const port = req.socket.localPort;
+    const names = ["127.0.0.1", "localhost", "[::1]"];
+    const hosts = names.flatMap((n) => (port === 80 ? [n, `${n}:80`] : [`${n}:${port}`]));
+    if (!hosts.includes(req.headers.host ?? "")) return "foreign Host header";
+    origins = hosts.map((h) => `http://${h}`);
+  }
   if (!api) return null;
   const origin = req.headers.origin;
-  if (origin !== undefined && !hosts.some((h) => origin === `http://${h}`)) return "cross-origin request";
+  if (origin !== undefined && !origins.includes(origin)) return "cross-origin request";
   const site = req.headers["sec-fetch-site"];
   if (site !== undefined && site !== "same-origin" && site !== "none") return "cross-site request";
   return null;
@@ -132,15 +147,21 @@ export async function handler(req: http.IncomingMessage, res: http.ServerRespons
     if (req.method === "GET" && state) return json(res, 200, responseState(state[1]));
     if (req.method === "GET" && url.pathname === "/api/asks") {
       const asks = listManifests().filter((m) => m.type === "ask").reverse().slice(0, 30)
-        .map((m) => ({ ...m, responseState: m.response && m.response !== "none" ? responseState(m.id).state : null }));
+        // Requests made before partial sharing name only a preset: add what it asks, so Edit can restore it.
+        .map((m) => ({ ...m, ...(m.credential ? {} : { requestedKeys: askSpecOf(m).requested }), responseState: m.response && m.response !== "none" ? responseState(m.id).state : null }));
       return json(res, 200, asks);
     }
-    if (req.method === "POST" && url.pathname === "/api/offer") return json(res, 200, await makeOffer(await readBody(req)));
-    if (req.method === "POST" && url.pathname === "/api/ask") return json(res, 200, await makeAsk(await readBody(req)));
+    if (req.method === "POST" && (url.pathname === "/api/offer" || url.pathname === "/api/ask")) {
+      const body = await readBody(req);
+      const made = url.pathname === "/api/offer" ? await makeOffer(body) : await makeAsk(body);
+      if (LAB_PUBLIC) pruneOutputs();
+      return json(res, 200, made);
+    }
     if (req.method === "POST" && url.pathname === "/api/check") { const b = await readBody(req); return json(res, 200, await checkManifest(readManifest(String(b.id)))); }
     return json(res, 404, { error: "not found" });
   } catch (e) {
     if (e instanceof DaemonUnreachable) return json(res, 503, { error: e.message, code: "daemon-unreachable" });
+    if (e instanceof ResponseRefused) return json(res, e.status, { error: e.message });
     return json(res, 400, { error: (e as Error).message });
   }
 }

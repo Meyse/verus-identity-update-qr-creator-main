@@ -9,7 +9,7 @@ import { parseArgs } from "node:util";
 import * as NEW from "verus-typescript-primitives";
 import { decodePacket } from "./attestation.js";
 import { accepts, WALLETS, type WalletKind } from "./asks.js";
-import { listManifests, readHostedHex, type Manifest } from "./make.js";
+import { askSpecOf, listManifests, readHostedHex, type Manifest } from "./make.js";
 import { verusIdClient } from "./rpc.js";
 import { loadWalletFile, useWallet, WALLET, walletRequire, walletVersion } from "./wallet-code.js";
 
@@ -149,7 +149,7 @@ async function compare(m: Manifest, oldClient: any): Promise<string[]> {
 /** The verdict a request must get from the chosen wallet. Manifests made before the partial change lack the field: the rule decides. */
 function wantAccept(m: Manifest): boolean {
   if (EXPECT === "today") return m.walletAccepts === true;
-  return m.walletAcceptsPartial ?? accepts("partial", { requestType: m.requestType!, dataType: m.dataType!, requested: m.requestedKeys });
+  return m.walletAcceptsPartial ?? accepts("partial", { requestType: m.requestType!, dataType: m.dataType!, requested: m.requestedKeys ?? askSpecOf(m).requested });
 }
 
 async function main() {

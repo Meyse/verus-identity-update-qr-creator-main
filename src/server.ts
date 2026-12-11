@@ -44,6 +44,10 @@ const defaultBasePath = normalizeBasePath(process.env.BASE_PATH);
 const portEnv = process.env.UI_PORT ?? process.env.PORT;
 const port = portEnv ? parseNumber(portEnv, "UI_PORT") : 3000;
 
+// LAB_PUBLIC=1 turns the credential lab on for every visitor (a hosted tool). Off: only this computer.
+const labPublic = process.env.LAB_PUBLIC?.trim() === "1";
+const publicOriginSet = Boolean(process.env.PUBLIC_ORIGIN?.trim());
+
 // The credential lab writes this origin into its QR codes (hosted data and response addresses).
 // Without PUBLIC_ORIGIN it is this server on the loopback.
 if (!process.env.PUBLIC_ORIGIN?.trim()) {
@@ -53,6 +57,7 @@ if (!process.env.PUBLIC_ORIGIN?.trim()) {
 type LabModule = {
   labPath(url: string): string | null;
   handleLab(req: http.IncomingMessage, res: http.ServerResponse, path: string): Promise<void>;
+  assertTestnet(): Promise<void>;
 };
 let labModule: Promise<LabModule> | undefined;
 // The lab is an ES module in TypeScript (credential-lab/). tsx loads its own source, on first use.
@@ -71,6 +76,15 @@ const network = Number(RPC_PORT) === 18843 ? "Testnet" : "Mainnet";
 const app = express();
 app.set("view engine", "ejs");
 app.set("views", path.resolve(__dirname, "..", "views"));
+
+// Behind a proxy that keeps the path prefix (BASE_PATH) in the request: serve the same routes as without it.
+app.use((req, _res, next) => {
+  if (defaultBasePath && (req.url === defaultBasePath || req.url.startsWith(`${defaultBasePath}/`) || req.url.startsWith(`${defaultBasePath}?`))) {
+    req.url = req.url.slice(defaultBasePath.length) || "/";
+    if (req.url.startsWith("?")) req.url = `/${req.url}`;
+  }
+  next();
+});
 
 // Credential lab routes, before the JSON parser: the lab reads its own request bodies.
 app.use(async (req, res, next) => {
@@ -98,7 +112,7 @@ app.get("/", (req, res) => {
 
   // The page stays frameable (Monkins embeds it); base-uri keeps <base> on this origin.
   res.setHeader("Content-Security-Policy", "base-uri 'self'");
-  res.render("index", { assetBaseHref, network });
+  res.render("index", { assetBaseHref, network, labPublic });
 });
 
 app.get("/api/identities", async (_req, res) => {
@@ -351,9 +365,24 @@ if (require.main === module) {
   // A redirect response from the phone travels in the URL: allow larger request heads than Node's 16 kB default.
   // UI_HOST limits the listening address (for example 127.0.0.1); unset keeps Node's default.
   const host = process.env.UI_HOST?.trim() || undefined;
-  http.createServer({ maxHeaderSize: 256 * 1024 }, app).listen(port, host, () => {
+  const listen = () => http.createServer({ maxHeaderSize: 256 * 1024 }, app).listen(port, host, () => {
     console.log(`Local UI server running at http://localhost:${port}`);
   });
+  if (!labPublic) {
+    listen();
+  } else if (!publicOriginSet) {
+    console.error("LAB_PUBLIC=1 needs PUBLIC_ORIGIN: the public address of this tool, with its path prefix (for example https://example.org/qr). Not started.");
+    process.exit(1);
+  } else {
+    // A public lab signs for any visitor: start only when the lab's daemon is confirmed to be VRSCTEST.
+    loadLab().then((lab) => lab.assertTestnet()).then(() => {
+      console.log(`Credential lab is public: any visitor can make it sign VRSCTEST test outputs. QR codes use ${process.env.PUBLIC_ORIGIN}.`);
+      listen();
+    }, (error) => {
+      console.error(`LAB_PUBLIC=1, but the lab cannot confirm a VRSCTEST daemon: ${error instanceof Error ? error.message : error}. Not started.`);
+      process.exit(1);
+    });
+  }
 }
 
 export { app };

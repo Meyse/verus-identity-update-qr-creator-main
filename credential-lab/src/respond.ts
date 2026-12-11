@@ -24,7 +24,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { decodePacket, partialMmr } from "./attestation.js";
+import { decodePacket, EXPIRY_KEY, partialMmr } from "./attestation.js";
 import { ROOT, VRSCTEST_SYSTEM_ID } from "./config.js";
 import { askSpecOf, pairedOffer, readHostedHex, readManifest } from "./make.js";
 import { getIdentity, rpc, verusIdClient } from "./rpc.js";
@@ -66,7 +66,10 @@ async function main() {
   if (!offer) throw new Error(`No good ${spec.credential}${spec.title ? ` titled "${spec.title}"` : ""}${spec.issuer ? ` signed by ${spec.issuer}` : ""} made for ${as}. Make one first: pnpm make --template ${spec.credential} --recipient ${as}${spec.issuer ? ` --issuer ${spec.issuer}` : ""}${spec.title ? ` --title "${spec.title}"` : ""}`);
   const hex = readHostedHex(offer.id);
   if (!hex) throw new Error(`hosted data of ${offer.id} missing`);
-  const { mmr, signature } = decodePacket(Buffer.from(hex, "hex"), OLD);
+  const { mmr, signature, leaves } = decodePacket(Buffer.from(hex, "hex"), OLD);
+  // A saved good credential can expire later. Only an offer chosen with --offer may be expired (to test a verifier).
+  const expiry = leaves.find((l) => l.key === EXPIRY_KEY)?.message;
+  if (!v.offer && expiry && Date.parse(expiry) < Date.now()) throw new Error(`The saved ${offer.id} expired on ${expiry}. Make a new one: pnpm make --template ${spec.credential} --recipient ${as}`);
   const storedHex = serializeStoredAttestation(mmr, signature).toString("hex");
 
   // shareResponse.js: buildShareResponse, then deliverShareResponse's steps.

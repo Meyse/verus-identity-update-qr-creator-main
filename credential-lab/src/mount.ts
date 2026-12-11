@@ -1,6 +1,9 @@
 import type http from "node:http";
 import { handler } from "./server.js";
 
+/** The chain guard: the host server checks it before it starts a public lab. */
+export { assertTestnet } from "./rpc.js";
+
 /**
  * The lab inside another server (the QR creator's page). That server sends a request here when
  * labPath() gives a path for it; the request then goes through the lab's own handler and guards.

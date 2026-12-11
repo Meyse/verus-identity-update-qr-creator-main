@@ -3,7 +3,7 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 import QRCode from "qrcode";
 import { UserDataRequestOrdinalVDXFObject } from "verus-typescript-primitives";
-import { OUT_DIR, PUBLIC_ORIGIN } from "./config.js";
+import { LAB_MAX_OUTPUTS, OUT_DIR, PUBLIC_ORIGIN } from "./config.js";
 import { encodePacket, sha256, signAttestation } from "./attestation.js";
 import { getAsk, partialWalletAccepts, resolveAsk, walletAccepts, type AskOptions, type AskSpec, type DataType, type RequestType, type SearchEntry } from "./asks.js";
 import { credentialOfferDetails, parseResponseMode, responseURIsFor, sha256hex, signRequest, userDataDetails, type ResponseMode, type UserDataAsk } from "./request.js";
@@ -202,5 +202,10 @@ export function readHostedHex(id: string): string | null {
 export function listManifests(): Manifest[] {
   if (!fs.existsSync(OUT_DIR)) return [];
   return fs.readdirSync(OUT_DIR).filter((d) => fs.existsSync(path.join(OUT_DIR, d, "manifest.json"))).map(readManifest).sort((a, b) => a.createdAt - b.createdAt);
+}
+/** Public lab: keeps at most `max` outputs (each with its hosted data and response); removes the oldest. */
+export function pruneOutputs(max = LAB_MAX_OUTPUTS): void {
+  const all = listManifests();
+  for (const m of all.slice(0, Math.max(0, all.length - max))) fs.rmSync(path.join(OUT_DIR, m.dir ?? m.id), { recursive: true, force: true });
 }
 export { sha256hex };
