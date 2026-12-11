@@ -4,6 +4,7 @@ import {
   CompactIAddressObject,
   CompactAddressObject,
   ResponseURI,
+  SaplingPaymentAddress,
   fromBase58Check
 } from "verus-typescript-primitives";
 import { VerusIdInterface, primitives } from "verusid-ts-client";
@@ -27,6 +28,40 @@ export class ValidationError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "ValidationError";
+  }
+}
+
+/** Optional Sapling z-address (zs1…). Empty means not set. */
+export function parseOptionalZAddress(value: unknown, fieldName: string): SaplingPaymentAddress | undefined {
+  if (value == null || value === "") return undefined;
+  if (typeof value !== "string") {
+    throw new ValidationError(`${fieldName} must be a string.`);
+  }
+  const trimmed = value.trim();
+  if (!trimmed.startsWith("zs1")) {
+    throw new ValidationError(`${fieldName} must be a valid z-address (starts with zs1).`);
+  }
+
+  try {
+    return SaplingPaymentAddress.fromAddressString(trimmed);
+  } catch {
+    throw new ValidationError(`${fieldName} is not a valid z-address.`);
+  }
+}
+
+/**
+ * JSON view of a library object for display and logs.
+ * The library cannot express some valid objects as JSON (for example a URL
+ * reference with a data hash). Then return the hex of the object instead of
+ * failing the request.
+ */
+export function toDisplayJson(value: { toJson(): unknown; toBuffer?(): Buffer }): Record<string, unknown> {
+  try {
+    return value.toJson() as Record<string, unknown>;
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    const hex = typeof value.toBuffer === "function" ? value.toBuffer().toString("hex") : undefined;
+    return { jsonUnavailable: reason, ...(hex ? { hex } : {}) };
   }
 }
 
@@ -74,6 +109,18 @@ export function requireString(value: unknown, fieldName: string): string {
     throw new ValidationError(`${fieldName} is required.`);
   }
   return value.trim();
+}
+
+/** An unsigned 32-bit integer from a JSON number or a digits-only string. */
+export function parseUint32(value: unknown, fieldName: string, fallback: number): number {
+  if (value == null) return fallback;
+  const n = typeof value === "number" ? value
+    : typeof value === "string" && /^\d+$/.test(value.trim()) ? Number(value.trim())
+    : NaN;
+  if (!Number.isSafeInteger(n) || n < 0 || n > 0xffffffff) {
+    throw new ValidationError(`${fieldName} must be an unsigned 32-bit integer.`);
+  }
+  return n;
 }
 
 export function parseNumber(value: unknown, fieldName: string, fallback?: number): number {
@@ -139,6 +186,7 @@ export function buildGenericRequestFromDetails(params: {
   signingId?: string;
   redirects?: RedirectInput[];
   requestId?: CompactIAddressObject;
+  encryptResponseToAddress?: SaplingPaymentAddress;
 }, isTestnet: boolean ): primitives.GenericRequest {
   const responseURIs = buildResponseUris(params.redirects);
 
@@ -147,7 +195,8 @@ export function buildGenericRequestFromDetails(params: {
     createdAt: new BN((Date.now() / 1000).toFixed(0)),
     responseURIs,
     flags: isTestnet ? primitives.GenericRequest.FLAG_IS_TESTNET : primitives.GenericRequest.BASE_FLAGS,
-    requestID: params?.requestId 
+    requestID: params?.requestId,
+    encryptResponseToAddress: params.encryptResponseToAddress
   });
 
   if (params.signed) {

@@ -69,6 +69,9 @@ function buildInvoiceRequest(params: {
     if (!params.destinationAddress) {
       throw new ValidationError("Destination address is required when acceptsAnyDestination is off.");
     }
+    if (params.destinationAddress.endsWith("@")) {
+      throw new ValidationError("Destination must be an i-address or R-address. Names like alice@ are not supported here.");
+    }
     const destType = params.destinationType === "id" ? DEST_ID : DEST_PKH;
     destination = new TransferDestination({
       type: destType,

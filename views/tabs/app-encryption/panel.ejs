@@ -1,79 +1,45 @@
-<section class="tab-panel" data-tab-panel="app-encryption" hidden>
-  <div class="split-layout">
-    <div class="split-inputs">
-      <form id="app-encryption-form">
-        <section class="card">
-          <h2>App Encryption Request</h2>
-          <p class="hint">Request encryption keys or encrypted data from a VerusID for app-level encryption.</p>
-
-          <label>
-            Encrypt To Z-Address <span class="tag optional">optional</span>
-            <input id="app-encryption-zaddress" name="encryptToZAddress" type="text" placeholder="e.g. zs1..." />
-            <span class="help">The z-address which the mobile app will encrypt its response to.</span>
-          </label>
-
-          <label>
-            Derivation Number <span class="tag optional">optional</span>
-            <input id="app-encryption-derivation-number" name="derivationNumber" type="number" value="0" min="0" step="1" />
-            <span class="help">A number to create new encryption keys from to enhance security. Default: 0</span>
-          </label>
-
-          <label>
-            Derivation ID <span class="tag optional">optional</span>
-            <input id="app-encryption-derivation-id" name="derivationID" type="text" placeholder="e.g. jondoe@" />
-            <span class="help">If provided (e.g. jondoe@), the z-address from this ID will be used to create the encryption address. If not present, the z-address from the signing ID will be used.</span>
-          </label>
-
-          <label>
-            Request ID <span class="tag optional">optional</span>
-            <div class="input-with-action">
-              <input id="app-encryption-request-id" name="requestId" type="text" placeholder="e.g. iJitWFN8PY37GrBVtF38HyftG8WohWipbL" />
-              <button id="app-encryption-request-id-generate" type="button">Generate</button>
-            </div>
-            <span class="help">Unique i-address identifier for this request. Click Generate to create a random one.</span>
-          </label>
-
-          <label class="checkbox-label">
-            <input id="app-encryption-return-esk" name="returnEsk" type="checkbox" />
-            Return ESK (Extended Spending Key)
-            <span class="help">When checked, requests that the wallet return an ESK as well as the normal response.</span>
-          </label>
-
-          <label>
-            Redirects JSON <span class="tag required">required</span>
-            <textarea id="app-encryption-redirects" name="redirects" rows="4" required>[{"type":"1","uri":"https://www.yourreturnwebsite.com"},{"type":"2","uri":"https://api.yourpostserverendpoint.com"}]</textarea>
-            <span class="help">Array of redirect objects. Type "1" = user redirect, "2" = POST callback.</span>
-          </label>
-        </section>
-
-        <div class="actions">
-          <button id="app-encryption-submit-button" type="submit">Generate QR</button>
-          <span id="app-encryption-status" class="status" aria-live="polite"></span>
-        </div>
-        <div id="app-encryption-error" class="error" hidden></div>
-      </form>
-
-      <section id="app-encryption-result" class="card" hidden>
-        <h2>Result</h2>
-        <div class="result-grid">
-          <div class="qr-wrapper">
-            <img id="app-encryption-qr-image" alt="QR Code" />
-          </div>
-          <div class="result-details">
-            <label>
-              Deeplink URI
-              <textarea id="app-encryption-deeplink" rows="6" readonly></textarea>
-            </label>
-            <button id="app-encryption-copy-button" type="button">Copy deeplink</button>
-          </div>
-        </div>
-        <label>
-          Parsed GenericRequest JSON
-          <pre id="app-encryption-parsed-json" style="background: #1e1e1e; color: #d4d4d4; padding: 1rem; border-radius: 4px; overflow: auto; max-height: 400px; font-size: 0.85em; font-weight: normal;"></pre>
-        </label>
-      </section>
+<div class="kind-form" data-kind-panel="app-encryption" hidden>
+  <div class="examples" data-examples="app-encryption"></div>
+  <form id="app-encryption-form" class="kind-form" novalidate>
+    <div class="field">
+      <label for="app-encryption-redirects">Redirects JSON</label>
+      <textarea id="app-encryption-redirects" class="area" name="redirects" rows="3" required>[{"type":"1","uri":"https://www.yourreturnwebsite.com"},{"type":"2","uri":"https://api.yourpostserverendpoint.com"}]</textarea>
+      <span class="help">JSON array: [{"type":"1","uri":"https://…"}]. Type 1 = redirect, 2 = POST.</span>
+    </div>
+    <div class="field">
+      <label for="app-encryption-request-id">Request ID <span class="opt">Optional</span></label>
+      <div class="row">
+        <input id="app-encryption-request-id" class="input mono" name="requestId" type="text" placeholder="i-address" data-summary />
+        <button id="app-encryption-request-id-generate" class="btn" type="button">Generate</button>
+      </div>
     </div>
 
-    <%- include('./reference') %>
-  </div>
-</section>
+    <button class="reveal" type="button" aria-expanded="false" aria-controls="app-encryption-more" data-count="4">
+      <svg class="i"><use href="#i-down"/></svg>More options <span class="count">4</span>
+    </button>
+    <div class="more" id="app-encryption-more" hidden>
+      <p class="meta">Empty fields are left out.</p>
+      <div class="field">
+        <label for="app-encryption-zaddress">Encrypt to z-address</label>
+        <input id="app-encryption-zaddress" class="input mono" name="encryptToZAddress" type="text" placeholder="zs1…" />
+        <span class="help">The wallet encrypts its response to this address.</span>
+      </div>
+      <div class="grid2">
+        <div class="field">
+          <label for="app-encryption-derivation-number">Derivation number</label>
+          <input id="app-encryption-derivation-number" class="input mono" name="derivationNumber" type="number" value="0" min="0" step="1" />
+        </div>
+        <div class="field">
+          <label for="app-encryption-derivation-id">Derivation ID</label>
+          <input id="app-encryption-derivation-id" class="input mono" name="derivationID" type="text" placeholder="name@" />
+        </div>
+      </div>
+      <label class="check"><input id="app-encryption-return-esk" name="returnEsk" type="checkbox" />Also return the extended spending key (ESK)</label>
+    </div>
+
+    <div class="btns">
+      <button id="app-encryption-submit-button" class="btn primary" type="submit">Generate QR</button>
+      <span id="app-encryption-status" class="status" aria-live="polite"></span>
+    </div>
+  </form>
+</div>

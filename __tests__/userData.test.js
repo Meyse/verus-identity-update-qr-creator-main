@@ -417,7 +417,7 @@ describe('UserDataRequestDetails', () => {
         version: new BN(1),
         dataType: UserDataRequestDetails.FULL_DATA,
         requestType: UserDataRequestDetails.ATTESTATION,
-        searchDataKey: [{ [VDXF_KEY_ATTESTATION_NAME]: "Valu Proof of Humanity" }],
+        searchDataKey: [{ [VDXF_KEY_ATTESTATION_NAME]: Buffer.from("Valu Proof of Humanity", "utf8") }],
         signer: createTestSigner()
       });
       const v = validateUserDataRequestDetails(details);
@@ -430,7 +430,7 @@ describe('UserDataRequestDetails', () => {
         version: new BN(1),
         dataType: UserDataRequestDetails.FULL_DATA,
         requestType: UserDataRequestDetails.CLAIM,
-        searchDataKey: [{ [VDXF_KEY_CLAIMS_EMPLOYMENT]: "Employment at Acme Widgets" }],
+        searchDataKey: [{ [VDXF_KEY_CLAIMS_EMPLOYMENT]: Buffer.from("Employment at Acme Widgets", "utf8") }],
         signer: createTestSigner()
       });
       const v = validateUserDataRequestDetails(details);
@@ -443,7 +443,7 @@ describe('UserDataRequestDetails', () => {
         version: new BN(1),
         dataType: UserDataRequestDetails.PARTIAL_DATA,
         requestType: UserDataRequestDetails.CREDENTIAL,
-        searchDataKey: [{ [VDXF_KEY_ATTESTATION_NAME]: "Valu Proof of Humanity" }],
+        searchDataKey: [{ [VDXF_KEY_ATTESTATION_NAME]: Buffer.from("Valu Proof of Humanity", "utf8") }],
         signer: createTestSigner(),
         requestedKeys: [VDXF_KEY_IDENTITY_OVER21, VDXF_KEY_IDENTITY_EMAIL]
       });
@@ -458,7 +458,7 @@ describe('UserDataRequestDetails', () => {
         version: new BN(1),
         dataType: UserDataRequestDetails.COLLECTION,
         requestType: UserDataRequestDetails.CREDENTIAL,
-        searchDataKey: [{ [VDXF_KEY_CLAIMS_EMPLOYMENT]: "" }],
+        searchDataKey: [{ [VDXF_KEY_CLAIMS_EMPLOYMENT]: Buffer.alloc(0) }],
         signer: createTestSigner()
       });
       const v = validateUserDataRequestDetails(details);
@@ -471,7 +471,7 @@ describe('UserDataRequestDetails', () => {
         version: new BN(1),
         dataType: UserDataRequestDetails.FULL_DATA,
         requestType: UserDataRequestDetails.ATTESTATION,
-        searchDataKey: [{ [VDXF_KEY_ATTESTATION_NAME]: "Attestation Name" }],
+        searchDataKey: [{ [VDXF_KEY_ATTESTATION_NAME]: Buffer.from("Attestation Name", "utf8") }],
         signer: createTestSigner(),
         requestID: createUserDataRequestId()
       });
@@ -557,7 +557,7 @@ describe('UserDataRequestDetails', () => {
         version: new BN(1),
         dataType: UserDataRequestDetails.PARTIAL_DATA,
         requestType: UserDataRequestDetails.CREDENTIAL,
-        searchDataKey: [{ [VDXF_KEY_ATTESTATION_NAME]: "Valu Proof of Humanity" }],
+        searchDataKey: [{ [VDXF_KEY_ATTESTATION_NAME]: Buffer.from("Valu Proof of Humanity", "utf8") }],
         signer: createTestSigner(),
         requestedKeys: [VDXF_KEY_IDENTITY_OVER21, VDXF_KEY_IDENTITY_EMAIL]
       });
@@ -653,7 +653,7 @@ describe('UserDataRequestDetails', () => {
         version: new BN(1),
         dataType: UserDataRequestDetails.PARTIAL_DATA,
         requestType: UserDataRequestDetails.CREDENTIAL,
-        searchDataKey: [{ [VDXF_KEY_ATTESTATION_NAME]: "Test" }],
+        searchDataKey: [{ [VDXF_KEY_ATTESTATION_NAME]: Buffer.from("Test", "utf8") }],
         signer: createTestSigner(),
         requestedKeys: createTestRequestedKeys(),
         requestID: createUserDataRequestId()
@@ -679,9 +679,9 @@ describe('UserDataRequestDetails', () => {
         dataType: UserDataRequestDetails.COLLECTION,
         requestType: UserDataRequestDetails.ATTESTATION,
         searchDataKey: [
-          { [VDXF_KEY_ATTESTATION_NAME]: "Attestation Name" },
-          { [VDXF_KEY_CLAIMS_EMPLOYMENT]: "Employment" },
-          { [VDXF_KEY_IDENTITY_OVER21]: "Over 21" }
+          { [VDXF_KEY_ATTESTATION_NAME]: Buffer.from("Attestation Name", "utf8") },
+          { [VDXF_KEY_CLAIMS_EMPLOYMENT]: Buffer.from("Employment", "utf8") },
+          { [VDXF_KEY_IDENTITY_OVER21]: Buffer.from("Over 21", "utf8") }
         ]
       });
       expect(details.searchDataKey.length).toBe(3);

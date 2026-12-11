@@ -1,0 +1,83 @@
+{
+  "_note": "Recorded VRSCTEST signdata results for alice@ (testnet). Only the fields the routes read are kept.",
+  "messagehex": {
+    "signaturedata": {
+      "version": 1,
+      "systemid": "iJhCezBExJHvtyH3fGhNnt2NhU4Ztkf2yq",
+      "hashtype": 5,
+      "signaturehash": "aafa373bf008a855815ecb37d8bd52f6a8157cb5833c58edde6d530dbcf3f25d",
+      "identityid": "i5f5njYtso65186mo5WHMkRme9YG6hrZE2",
+      "signaturetype": 1,
+      "signature": "AgWWshQAAUEfVvtMUqYmC9gtYcWC2ZMSlQfL8ESLy+o+8+grXBkLCYk0ECWjdRnV6CQbjW5AU+GnWK3yvzr5XyfF8EmnX4ILYw=="
+    },
+    "system": "VRSCTEST",
+    "systemid": "iJhCezBExJHvtyH3fGhNnt2NhU4Ztkf2yq",
+    "hashtype": "sha256",
+    "hash": "aafa373bf008a855815ecb37d8bd52f6a8157cb5833c58edde6d530dbcf3f25d",
+    "identity": "alice.VRSCTEST@",
+    "canonicalname": "alice.vrsctest@",
+    "address": "i5f5njYtso65186mo5WHMkRme9YG6hrZE2",
+    "signatureheight": 1356438,
+    "signatureversion": 2,
+    "signature": "AgWWshQAAUEfVvtMUqYmC9gtYcWC2ZMSlQfL8ESLy+o+8+grXBkLCYk0ECWjdRnV6CQbjW5AU+GnWK3yvzr5XyfF8EmnX4ILYw=="
+  },
+  "mmr": {
+    "mmrdescriptor": {
+      "version": 1,
+      "objecthashtype": 5,
+      "mmrhashtype": 1,
+      "mmrroot": {
+        "version": 1,
+        "flags": 0,
+        "objectdata": "f11cbd02398484aa5b652f5db29390cee5fc0ca5d5c9857bdbc426f2eb7c2cfe"
+      },
+      "mmrhashes": {
+        "version": 1,
+        "flags": 0,
+        "objectdata": "41d826d3c6cbbc3a96992670d2f604e959fd1a8c0141024a146741015cd3cd2c511607500a0a6ce77aaed431db669256c3efbcaa83102eb227ace739f25912123287affad09c91f24b1f4e3dae65c4e4783b53e4ee47e0"
+      },
+      "datadescriptors": [
+        {
+          "version": 1,
+          "flags": 98,
+          "mimetype": "text/plain",
+          "objectdata": {
+            "message": "Over 21"
+          },
+          "label": "iEEjVkvM9Niz4u2WCr6QQzx1zpVSvDFub1",
+          "salt": "740f3487588e51106a555f6d0c2d1c7c29b1ce846ee828bbcf4470000e55e738"
+        },
+        {
+          "version": 1,
+          "flags": 98,
+          "mimetype": "text/plain",
+          "objectdata": {
+            "message": "true"
+          },
+          "label": "iAXYYrZaipc4DAmAKXUFYZxavsf6uBJqaj",
+          "salt": "d8755a95c6dc072f20dd4a21e487cfbb2cb7f0e693cff8b545e84c7773799220"
+        }
+      ]
+    },
+    "signaturedata": {
+      "version": 1,
+      "systemid": "iJhCezBExJHvtyH3fGhNnt2NhU4Ztkf2yq",
+      "hashtype": 1,
+      "signaturehash": "fe2c7cebf226c4db7b85c9d5a50cfce5ce9093b25d2f655baa84843902bd1cf1",
+      "identityid": "i5f5njYtso65186mo5WHMkRme9YG6hrZE2",
+      "signaturetype": 1,
+      "signature": "AgWWshQAAUEfu47kKH/8gcHBX2r3OlVGQb6ggfuuD+WgB0HjFZdocGxVp+IMU7GyWkgEWeGZQMI1ZPKTYYGLZOVQ6SQ8VWIyTA=="
+    },
+    "system": "VRSCTEST",
+    "systemid": "iJhCezBExJHvtyH3fGhNnt2NhU4Ztkf2yq",
+    "hashtype": "sha256",
+    "mmrhashtype": "blake2b",
+    "hash": "fe2c7cebf226c4db7b85c9d5a50cfce5ce9093b25d2f655baa84843902bd1cf1",
+    "identity": "alice.VRSCTEST@",
+    "canonicalname": "alice.vrsctest@",
+    "address": "i5f5njYtso65186mo5WHMkRme9YG6hrZE2",
+    "signatureheight": 1356438,
+    "signatureversion": 2,
+    "signature": "AgWWshQAAUEfu47kKH/8gcHBX2r3OlVGQb6ggfuuD+WgB0HjFZdocGxVp+IMU7GyWkgEWeGZQMI1ZPKTYYGLZOVQ6SQ8VWIyTA=="
+  }
+}

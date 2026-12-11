@@ -1,0 +1,9 @@
+node_modules/
+out/
+data/
+*.local.md
+.env
+.env.*
+*.log
+scratch/
+tools/response-encryptor/target/

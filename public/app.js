@@ -1304,9 +1304,7 @@
         if (addresses.length === 0) {
           zAddressSelect.innerHTML = '<option value="">No z-addresses available</option>';
         } else {
-          zAddressSelect.innerHTML = addresses.map(
-            (addr) => `<option value="${addr}">${addr}</option>`
-          ).join("");
+          zAddressSelect.replaceChildren(...addresses.map((addr) => new Option(addr, addr)));
         }
       } catch (err) {
         zAddressSelect.innerHTML = '<option value="">Error loading addresses</option>';
@@ -1811,6 +1809,10 @@
         const requestedKeysText = getInputValue("user-data-requested-keys");
         const requestId = getInputValue("user-data-request-id").trim() || undefined;
         const redirectsText = getInputValue("user-data-redirects");
+        const encryptToZAddress = getInputValue("user-data-zaddress").trim() || undefined;
+        if (encryptToZAddress && !encryptToZAddress.startsWith("zs1")) {
+          throw new Error("Z-address must start with 'zs1'.");
+        }
 
         const requestedKeys = parseJsonField(requestedKeysText, "Requested Keys JSON", false);
         const redirects = parseJsonField(redirectsText, "Redirects JSON", false);
@@ -1840,7 +1842,8 @@
           requestedKeys: dataType === 2 ? requestedKeys : undefined,
           requestId,
           redirects,
-          recipientIdentity
+          recipientIdentity,
+          encryptToZAddress
         };
 
         const response = await fetch("api/generate-user-data-qr", {
@@ -1954,9 +1957,7 @@
         if (addresses.length === 0) {
           zAddressSelect.innerHTML = '<option value="">No z-addresses available</option>';
         } else {
-          zAddressSelect.innerHTML = addresses.map(
-            (addr) => `<option value="${addr}">${addr}</option>`
-          ).join("");
+          zAddressSelect.replaceChildren(...addresses.map((addr) => new Option(addr, addr)));
         }
       } catch (err) {
         zAddressSelect.innerHTML = '<option value="">Error loading addresses</option>';
@@ -2316,10 +2317,10 @@
         try {
           await navigator.clipboard.writeText(pastebinHexEl.value);
           copyPastebinHexBtn.textContent = "Copied!";
-          setTimeout(() => { copyPastebinHexBtn.textContent = "Copy Hex Data"; }, 2000);
+          setTimeout(() => { copyPastebinHexBtn.textContent = "Copy hex"; }, 2000);
         } catch (error) {
           copyPastebinHexBtn.textContent = "Copy failed";
-          setTimeout(() => { copyPastebinHexBtn.textContent = "Copy Hex Data"; }, 2000);
+          setTimeout(() => { copyPastebinHexBtn.textContent = "Copy hex"; }, 2000);
         }
       });
     }
@@ -2331,10 +2332,10 @@
         try {
           await navigator.clipboard.writeText(pastebinHashEl.value);
           copyPastebinHashBtn.textContent = "Copied!";
-          setTimeout(() => { copyPastebinHashBtn.textContent = "Copy Hash"; }, 2000);
+          setTimeout(() => { copyPastebinHashBtn.textContent = "Copy hash"; }, 2000);
         } catch (error) {
           copyPastebinHashBtn.textContent = "Copy failed";
-          setTimeout(() => { copyPastebinHashBtn.textContent = "Copy Hash"; }, 2000);
+          setTimeout(() => { copyPastebinHashBtn.textContent = "Copy hash"; }, 2000);
         }
       });
     }

@@ -1,43 +1,40 @@
 {
-  "_comment": "Updated: fixed git dependency URLs to match lockfile (michaeltout forks with generic-signed-request/generic-request-changes branches, BitGoJS at pinned commit). Added blake2b-wasm resolution to prevent dead BitGo/blake2b-wasm repo reference.",
+  "_comment": "Verus libraries are pinned to official VerusCoin commits; pnpm-workspace.yaml overrides keep every copy on the same commit. Run pnpm update-verus-libs to move them to the newest heads.",
   "name": "update-identity-request-creator",
   "version": "1.0.0",
   "main": "index.js",
   "license": "MIT",
+  "packageManager": "pnpm@12.6.0",
   "scripts": {
     "build": "tsc",
     "main": "node dist/index.js",
-    "ui": "yarn build && node dist/server.js",
+    "ui": "pnpm build && node dist/server.js",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
-    "update-verus-libs": "yarn remove verus-typescript-primitives && yarn add 'git+https://github.com/VerusCoin/verus-typescript-primitives.git' && yarn remove @bitgo/utxo-lib && yarn add 'git+https://github.com/VerusCoin/BitGoJS.git#utxo-lib-verus' && yarn remove verusd-rpc-ts-client && yarn add 'git+https://github.com/VerusCoin/verusd-rpc-ts-client' && yarn remove verusid-ts-client && yarn add 'git+https://github.com/VerusCoin/verusid-ts-client.git'"
+    "update-verus-libs": "node scripts/update-verus-libs.mjs"
   },
   "dependencies": {
-    "@bitgo/utxo-lib": "git+https://github.com/VerusCoin/BitGoJS.git#utxo-lib-verus",
-    "@types/bn.js": "^5.1.6",
-    "bn.js": "^5.2.2",
-    "ejs": "^4.0.1",
-    "express": "^5.2.1",
+    "@bitgo/utxo-lib": "github:VerusCoin/BitGoJS#1603126ee9b19d922b76050ed5965b7bc9bd0fa7",
+    "@types/bn.js": "^5.2.0",
+    "bn.js": "^5.2.5",
+    "ejs": "^7.0.2",
+    "express": "^5.3.0",
     "qrcode": "^1.5.4",
     "qrcode-terminal": "^0.12.0",
-    "verus-typescript-primitives": "git+https://github.com/VerusCoin/verus-typescript-primitives.git#27e6c076def4416c20a568e31e4c406b10612807",
-    "verusd-rpc-ts-client": "git+https://github.com/VerusCoin/verusd-rpc-ts-client.git",
-    "verusid-ts-client": "git+https://github.com/VerusCoin/verusid-ts-client.git#cc125b540224bcc29a3eae763c1057389df77534"
-  },
-  "resolutions": {
-    "blake2b-wasm": "2.4.0",
-    "verus-typescript-primitives": "git+https://github.com/VerusCoin/verus-typescript-primitives.git#27e6c076def4416c20a568e31e4c406b10612807",
-    "verusd-rpc-ts-client": "git+https://github.com/VerusCoin/verusd-rpc-ts-client.git#fff4dd8bd94432cd050ec41c5535a1f0233e5178",
-    "verusid-ts-client": "git+https://github.com/VerusCoin/verusid-ts-client.git#cc125b540224bcc29a3eae763c1057389df77534"
+    "tsx": "4.23.15",
+    "verus-typescript-primitives": "github:VerusCoin/verus-typescript-primitives#4e086099d9f0ee91e198c890a06b6caff046052e",
+    "verusd-rpc-ts-client": "github:VerusCoin/verusd-rpc-ts-client#f3dcd552d6940422e875f8f657ee3d8e2097b37b",
+    "verusid-ts-client": "github:VerusCoin/verusid-ts-client#e90be5cdabbe6a5917f0920d7c5d677161dad961"
   },
   "devDependencies": {
     "@types/ejs": "^3.1.5",
     "@types/express": "^5.0.6",
-    "@types/jest": "^29.5.12",
+    "@types/jest": "^30.0.0",
     "@types/qrcode": "^1.5.6",
-    "jest": "^29.7.0",
-    "ts-jest": "^29.1.2",
-    "typescript": "^5.3.3"
+    "jest": "^30.5.2",
+    "jsdom": "^26.1.0",
+    "ts-jest": "^29.4.15",
+    "typescript": "~6.0.3"
   }
 }

@@ -1,0 +1,182 @@
+<%
+  const labKinds = [
+    { id: "credential", name: "Credential", desc: "A signed test credential, offered to a VerusID." },
+    { id: "pass", name: "Pass", desc: "A signed test pass, offered to a VerusID." },
+    { id: "ask", name: "Share request", desc: "Ask a wallet to share a credential." }
+  ];
+%>
+<main class="steps" id="view-lab" hidden>
+  <div class="notice" id="lab-unavailable" role="alert" hidden>
+    <b id="lab-unavailable-title">The credential lab is not available here</b>
+    <p class="meta" id="lab-unavailable-text"></p>
+  </div>
+
+  <!-- Step 1 -->
+  <section class="step" id="lab-step1">
+    <div class="step-h">
+      <span class="n"><svg class="i"><use href="#i-check"/></svg><span class="num">1</span></span>
+      <h2>What to make</h2>
+      <div class="sum" id="lab-step1-sum" hidden><b id="lab-step1-sum-text"></b><button class="btn quiet sm" type="button" data-lab-goto="kind">Change</button></div>
+    </div>
+    <div class="step-b" id="lab-step1-body">
+      <div class="kinds three" role="group" aria-label="What to make">
+        <% labKinds.forEach(function (k) { %>
+        <button class="kind" type="button" aria-pressed="false" data-lab-kind="<%= k.id %>"><b><%= k.name %></b><span><%= k.desc %></span></button>
+        <% }) %>
+      </div>
+    </div>
+  </section>
+
+  <!-- Step 2 -->
+  <section class="step locked" id="lab-step2">
+    <div class="step-h">
+      <span class="n"><svg class="i"><use href="#i-check"/></svg><span class="num">2</span></span>
+      <h2>Details</h2>
+      <div class="sum" id="lab-step2-sum" hidden><span class="mono" id="lab-step2-sum-text"></span><button class="btn quiet sm" type="button" data-lab-goto="form">Edit</button></div>
+    </div>
+    <div class="step-b" id="lab-step2-body" hidden>
+      <div class="examples" id="lab-examples"></div>
+
+      <form id="lab-offer-form" class="kind-form" novalidate hidden>
+        <div class="field">
+          <label for="lab-template">Template</label>
+          <select id="lab-template" class="input"></select>
+        </div>
+        <div class="field">
+          <label for="lab-recipient">Recipient</label>
+          <input id="lab-recipient" class="input mono" type="text" autocomplete="off" spellcheck="false" placeholder="name@ or i-address" />
+          <span class="help">The phone's VerusID. Kept for the next credential or pass.</span>
+        </div>
+        <div class="field">
+          <label for="lab-issuer">Issuer</label>
+          <select id="lab-issuer" class="input"></select>
+        </div>
+        <fieldset>
+          <legend>Fields</legend>
+          <div class="lab-fields" id="lab-fields"></div>
+        </fieldset>
+
+        <button class="reveal" type="button" aria-expanded="false" aria-controls="lab-offer-more">
+          <svg class="i"><use href="#i-down"/></svg>More options <span class="count">3</span>
+        </button>
+        <div class="more" id="lab-offer-more" hidden>
+          <div class="grid2">
+            <div class="field">
+              <label for="lab-issue">Issue date</label>
+              <input id="lab-issue" class="input" type="date" />
+            </div>
+            <div class="field">
+              <label for="lab-expiry">Expiry date</label>
+              <input id="lab-expiry" class="input" type="date" />
+            </div>
+          </div>
+          <fieldset>
+            <legend>Case</legend>
+            <div class="seg" id="lab-cases"></div>
+            <span class="help">Good makes valid data. The other cases make data that a wallet must refuse or must still show.</span>
+          </fieldset>
+        </div>
+
+        <div class="btns">
+          <button class="btn primary" type="submit" id="lab-make-offer">Make credential</button>
+          <span class="status" id="lab-offer-status" aria-live="polite"></span>
+        </div>
+      </form>
+
+      <form id="lab-ask-form" class="kind-form" novalidate hidden>
+        <div class="field">
+          <label for="lab-ask">Request</label>
+          <select id="lab-ask" class="input"></select>
+        </div>
+        <div class="field">
+          <label for="lab-signer">Requesting identity</label>
+          <select id="lab-signer" class="input"></select>
+        </div>
+        <div class="field">
+          <label for="lab-response">Response</label>
+          <select id="lab-response" class="input">
+            <option value="post">Sent here by POST</option>
+            <option value="redirect">Sent here by redirect (the phone opens a page)</option>
+            <option value="none">No response address (the wallet sends nothing)</option>
+          </select>
+          <span class="help">A POST to an http:// address needs a wallet build with ALLOW_HTTP_GENERIC_RESPONSE_POSTS. Redirect works over http.</span>
+        </div>
+
+        <button class="reveal" type="button" aria-expanded="false" aria-controls="lab-ask-more">
+          <svg class="i"><use href="#i-down"/></svg>More options <span class="count">1</span>
+        </button>
+        <div class="more" id="lab-ask-more" hidden>
+          <div class="field">
+            <label for="lab-variant">Variant</label>
+            <select id="lab-variant" class="input">
+              <option value="CREDENTIAL FULL_DATA">Credential, full data (today's wallet accepts)</option>
+              <option value="ATTESTATION FULL_DATA">Attestation, full data (today's wallet refuses)</option>
+              <option value="ATTESTATION PARTIAL_DATA">Attestation, partial data (today's wallet refuses)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="btns">
+          <button class="btn primary" type="submit" id="lab-make-ask">Make request</button>
+          <span class="status" id="lab-ask-status" aria-live="polite"></span>
+        </div>
+      </form>
+
+      <p class="meta" id="lab-origin"></p>
+    </div>
+  </section>
+
+  <!-- Step 3 -->
+  <section class="step locked" id="lab-step3">
+    <div class="step-h">
+      <span class="n"><span class="num">3</span></span>
+      <h2>QR code</h2>
+      <span class="meta" id="lab-step3-hint" style="margin-left:auto">Appears after step 2</span>
+    </div>
+    <div class="step-b" id="lab-step3-body" hidden>
+      <div class="err" id="lab-err-box" role="alert" hidden>
+        <svg class="i"><use href="#i-alert"/></svg>
+        <div><span class="err-title">Could not make the QR code</span><div id="lab-error"></div></div>
+      </div>
+      <div class="btns" id="lab-err-actions" hidden>
+        <button class="btn primary" type="button" id="lab-retry">Try again</button>
+        <button class="btn quiet" type="button" data-lab-goto="form">Edit details</button>
+      </div>
+      <section id="lab-result" class="result-wrap" hidden>
+        <div class="result">
+          <button class="qr zoom" type="button" id="lab-qr-open" aria-label="Show the QR code full screen"><img id="lab-qr-image" alt="QR code" /></button>
+          <div class="side">
+            <div class="field">
+              <label for="lab-deeplink">Deeplink</label>
+              <textarea id="lab-deeplink" class="dl" rows="5" readonly></textarea>
+            </div>
+            <div class="btns">
+              <button id="lab-copy" class="btn primary" type="button"><svg class="i"><use href="#i-copy"/></svg><span>Copy deeplink</span></button>
+              <button id="lab-full" class="btn" type="button">Full screen</button>
+              <button id="lab-check" class="btn" type="button">Check</button>
+            </div>
+            <p class="meta" id="lab-meta"></p>
+            <p class="meta" id="lab-extra"></p>
+            <button id="lab-again" class="btn sm" type="button" hidden>Make again for the recipient</button>
+            <p class="status" id="lab-check-status" aria-live="polite"></p>
+            <ul class="lab-checks" id="lab-check-notes"></ul>
+          </div>
+        </div>
+        <div class="lab-response" id="lab-response-panel" hidden>
+          <h3>Response</h3>
+          <div id="lab-response-body" aria-live="polite"></div>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <section class="asks-card" id="lab-asks" hidden>
+    <h2>Recent share requests</h2>
+    <div class="asks-list" id="lab-ask-list"></div>
+  </section>
+</main>
+
+<div class="focus" id="lab-focus" role="dialog" aria-modal="true" aria-label="QR code, full screen" hidden>
+  <img id="lab-focus-img" alt="QR code" />
+  <div class="btns"><span id="lab-focus-title"></span><button class="btn" type="button" id="lab-focus-close">Close</button></div>
+</div>

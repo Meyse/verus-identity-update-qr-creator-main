@@ -102,12 +102,12 @@ const createTestSigner = () => new CompactIAddressObject({
 const createUserDataRequestId = () => CompactIAddressObject.fromAddress(TEST_USERDATA_REQUEST_ID);
 
 // Single searchDataKey entry
-const createSingleSearchDataKey = (key = VDXF_KEY_ATTESTATION_NAME, value = "Attestation Name") => [{ [key]: value }];
+const createSingleSearchDataKey = (key = VDXF_KEY_ATTESTATION_NAME, value = "Attestation Name") => [{ [key]: Buffer.from(value, "utf8") }];
 
 // Multiple searchDataKey entries (for COLLECTION tests)
 const createMultipleSearchDataKeys = () => [
-  { [VDXF_KEY_ATTESTATION_NAME]: "Attestation Name" },
-  { [VDXF_KEY_CLAIMS_EMPLOYMENT]: "Employment at Acme Widgets" }
+  { [VDXF_KEY_ATTESTATION_NAME]: Buffer.from("Attestation Name", "utf8") },
+  { [VDXF_KEY_CLAIMS_EMPLOYMENT]: Buffer.from("Employment at Acme Widgets", "utf8") }
 ];
 
 // requestedKeys array (VDXF key addresses for PARTIAL_DATA)

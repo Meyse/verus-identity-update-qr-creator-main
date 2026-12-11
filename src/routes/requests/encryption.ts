@@ -22,7 +22,8 @@ import {
   signRequest,
   getRpcConfig,
   SYSTEM_ID_TESTNET,
-  SYSTEM_ID_MAINNET
+  SYSTEM_ID_MAINNET,
+  parseOptionalZAddress
 } from "../utils";
 
 const {
@@ -38,21 +39,6 @@ type GenerateAppEncryptionQrPayload = {
   returnEsk?: boolean;
   redirects?: unknown;
 };
-
-function parseOptionalZAddress(value: unknown, fieldName: string): SaplingPaymentAddress | undefined {
-  if (value == null || value === "") return undefined;
-  if (typeof value !== "string") {
-    throw new ValidationError(`${fieldName} must be a string.`);
-  }
-  const trimmed = value.trim();
-  if (!trimmed.startsWith("zs1")) {
-    throw new ValidationError(`${fieldName} must be a valid z-address (starts with zs1).`);
-  }
-
-  const retval = SaplingPaymentAddress.fromAddressString(trimmed);
-
-  return retval;
-}
 
 function parseDerivationNumber(value: unknown) {
   if (value == null || value === "") {

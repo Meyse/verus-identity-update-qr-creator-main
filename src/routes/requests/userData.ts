@@ -7,7 +7,8 @@ import {
   CompactIAddressObject,
   AuthenticationRequestDetails,
   AuthenticationRequestOrdinalVDXFObject,
-  RecipientConstraint
+  RecipientConstraint,
+  SaplingPaymentAddress
 } from "verus-typescript-primitives";
 import { primitives } from "verusid-ts-client";
 import {
@@ -18,7 +19,8 @@ import {
   parseAddress,
   buildGenericRequestFromDetails,
   signRequest,
-  getRpcConfig
+  getRpcConfig,
+  parseOptionalZAddress
 } from "../utils";
 
 // Use constants from UserDataRequestDetails
@@ -37,6 +39,7 @@ type GenerateUserDataQrPayload = {
   requestId?: string;
   redirects?: unknown;
   recipientIdentity?: string;
+  encryptToZAddress?: string;
 };
 
 function parseRequestedKeys(value: unknown): string[] | undefined {
@@ -72,7 +75,7 @@ function parseRequestedKeys(value: unknown): string[] | undefined {
   return keys.length > 0 ? keys : undefined;
 }
 
-function buildSearchDataKey(keyAddress: string | undefined, keyValue: string | undefined): Array<{[key: string]: string}> | undefined {
+function buildSearchDataKey(keyAddress: string | undefined, keyValue: string | undefined): Array<{[key: string]: Buffer}> | undefined {
   if (!keyAddress || keyAddress.trim() === "") {
     return undefined;
   }
@@ -80,7 +83,7 @@ function buildSearchDataKey(keyAddress: string | undefined, keyValue: string | u
   const key = keyAddress.trim();
   const value = keyValue?.trim() ?? "";
   
-  return [{ [key]: value }];
+  return [{ [key]: Buffer.from(value, "utf8") }];
 }
 
 function buildRecipientAuthDetails(recipientAddress: CompactIAddressObject): AuthenticationRequestOrdinalVDXFObject {
@@ -98,12 +101,13 @@ function buildUserDataRequest(params: {
   signingId: string;
   dataType: InstanceType<typeof BN>;
   requestType: InstanceType<typeof BN>;
-  searchDataKey: Array<{[key: string]: string}>;
+  searchDataKey: Array<{[key: string]: Buffer}>;
   signer?: CompactIAddressObject;
   requestedKeys?: string[];
   requestId?: CompactIAddressObject;
   redirects?: RedirectInput[];
   recipientIdentity: CompactIAddressObject;
+  encryptResponseToAddress?: SaplingPaymentAddress;
   isTestnet?: boolean;
 }): primitives.GenericRequest {
   const detailsParams: Record<string, unknown> = {
@@ -136,7 +140,8 @@ function buildUserDataRequest(params: {
     details: detailsArray as any,
     signed: true,
     signingId: params.signingId,
-    redirects: params.redirects
+    redirects: params.redirects,
+    encryptResponseToAddress: params.encryptResponseToAddress
   }, params.isTestnet ?? false);
 }
 
@@ -203,6 +208,8 @@ export async function generateUserDataQr(req: Request, res: Response): Promise<v
       throw new ValidationError("At least one redirect URI is required — the wallet needs a callback to return the data to.");
     }
 
+    const encryptResponseToAddress = parseOptionalZAddress(payload.encryptToZAddress, "encryptToZAddress");
+
     const reqToSign = buildUserDataRequest({
       signingId,
       dataType,
@@ -213,6 +220,7 @@ export async function generateUserDataQr(req: Request, res: Response): Promise<v
       requestId,
       redirects,
       recipientIdentity,
+      encryptResponseToAddress,
       isTestnet
     });
 
