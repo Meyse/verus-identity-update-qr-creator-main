@@ -38,6 +38,9 @@ RPC_USER: "your-rpc-user",
 RPC_PASSWORD: "your-rpc-password",
 ```
 
+The "Credential lab" link at the top of the page opens `http://127.0.0.1:8790`. To change it, set the
+`CREDENTIAL_LAB_URL` environment variable, or add a `CREDENTIAL_LAB_URL` key to `config.js`.
+
 ## Usage
 
 Build and start the web server:
@@ -48,7 +51,11 @@ pnpm ui
 
 This will start the server (default port 3000). Open your browser to `http://localhost:3000` to access the UI.
 
-### Available Tabs
+### Request kinds
+
+The page has three steps: pick a request kind, fill in the details, get the QR code. Each kind has
+a "Start from an example" row and a "Field reference" link.
+
 
 - **Update Identity** - Configure identity changes and generate update requests
 - **Authentication** - Create authentication challenge requests
@@ -56,10 +63,11 @@ This will start the server (default port 3000). Open your browser to `http://loc
 - **App Encryption** - Create app encryption requests
 - **Data Packet** - Build data packet requests with flags for signatures, statements, URL downloads, and data hashes
 - **User Data** - Request specific user data
+- **Create Attestation** - Sign an attestation and make the data packet request for it
 
 ### Common Features
 
-- **Signing Identity** - Select from available VerusIDs in your wallet (global dropdown)
+- **Signing Identity** - Select from available VerusIDs in your wallet (signer button at the top right)
 - **Redirects** - Configure redirect or POST callback URIs for wallet responses
 - **QR Code** - Generated QR codes can be scanned by Verus Mobile
 - **Deeplink** - Copy the deeplink URI directly
