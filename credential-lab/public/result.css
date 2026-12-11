@@ -24,3 +24,4 @@ main.landing h1 { font-size: 22px; margin: 0 0 12px; }
 .resp-error { color: var(--bad); margin: 0 0 12px; }
 .muted { color: var(--muted); font-size: 13px; }
 .resp-state, .resp-who { overflow-wrap: anywhere; }
+.resp-notes { margin: 0 0 12px; padding-left: 20px; color: var(--muted); font-size: 13px; }

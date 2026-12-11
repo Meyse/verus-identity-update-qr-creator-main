@@ -9,6 +9,7 @@
   <div class="notice" id="lab-unavailable" role="alert" hidden>
     <b id="lab-unavailable-title">The credential lab is not available here</b>
     <p class="meta" id="lab-unavailable-text"></p>
+    <div class="btns" id="lab-unavailable-actions" hidden><button class="btn" type="button" id="lab-reload">Try again</button></div>
   </div>
 
   <!-- Step 1 -->
@@ -85,9 +86,30 @@
 
       <form id="lab-ask-form" class="kind-form" novalidate hidden>
         <div class="field">
-          <label for="lab-ask">Request</label>
-          <select id="lab-ask" class="input"></select>
+          <label for="lab-ask-credential">Credential</label>
+          <select id="lab-ask-credential" class="input"></select>
         </div>
+        <div class="field">
+          <label for="lab-ask-title">Title</label>
+          <input id="lab-ask-title" class="input" type="text" autocomplete="off" spellcheck="false" />
+          <span class="help">The wallet looks for a credential with this exact title. Empty: it looks for the credential type.</span>
+        </div>
+        <div class="field">
+          <label for="lab-ask-issuer">Signed by</label>
+          <select id="lab-ask-issuer" class="input"></select>
+        </div>
+        <fieldset>
+          <legend>Share</legend>
+          <div class="seg">
+            <label><input type="radio" name="lab-ask-share" value="whole" checked />Whole credential</label>
+            <label><input type="radio" name="lab-ask-share" value="fields" />Selected fields</label>
+          </div>
+        </fieldset>
+        <fieldset id="lab-ask-fields-set" hidden>
+          <legend>Fields</legend>
+          <div class="lab-pick" id="lab-ask-fields"></div>
+          <span class="help">The wallet shares only these fields, with the issuer's proof.</span>
+        </fieldset>
         <div class="field">
           <label for="lab-signer">Requesting identity</label>
           <select id="lab-signer" class="input"></select>
@@ -107,12 +129,13 @@
         </button>
         <div class="more" id="lab-ask-more" hidden>
           <div class="field">
-            <label for="lab-variant">Variant</label>
-            <select id="lab-variant" class="input">
-              <option value="CREDENTIAL FULL_DATA">Credential, full data (today's wallet accepts)</option>
-              <option value="ATTESTATION FULL_DATA">Attestation, full data (today's wallet refuses)</option>
-              <option value="ATTESTATION PARTIAL_DATA">Attestation, partial data (today's wallet refuses)</option>
+            <label for="lab-request-type">Request type</label>
+            <select id="lab-request-type" class="input">
+              <option value="ATTESTATION">Attestation</option>
+              <option value="CREDENTIAL">Credential</option>
+              <option value="CLAIM">Claim</option>
             </select>
+            <span class="help">Today's Valu Wallet accepts only Credential with the whole credential. The wallet with partial sharing also accepts Attestation and selected fields. Neither accepts Claim.</span>
           </div>
         </div>
 

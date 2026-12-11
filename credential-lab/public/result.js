@@ -17,8 +17,10 @@
       ...s.credentials.map((c) => el("section", { className: "resp-cred" },
         el("h3", { textContent: c.title ?? "Shared credential" }),
         el("div", { className: "muted" }, "Issued by ", el("strong", { textContent: c.issuer.name ?? "unknown" }), " ", el("span", { className: "resp-mono", textContent: c.issuer.address })),
+        c.partial ? el("div", { className: "muted", textContent: `Selected fields: ${c.fields.length}${c.signedFields ? ` of ${c.signedFields}` : ""} signed fields shared.` }) : null,
         el("div", { style: "height:10px" }),
         checkList(c.checks),
+        c.notes && c.notes.length ? el("ul", { className: "resp-notes" }, ...c.notes.map((n) => el("li", { textContent: n }))) : null,
         el("dl", { className: "resp-fields" }, ...c.fields.flatMap((f) => [
           el("dt", { textContent: f.label, title: f.key }),
           el("dd", {}, f.image ? el("img", { src: f.image, alt: f.label }) : f.value ?? ""),

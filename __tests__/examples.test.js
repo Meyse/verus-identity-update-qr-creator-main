@@ -291,14 +291,20 @@ describe("credential lab", () => {
   // share requests name their response mode.
   const labExpected = {
     "UK driving licence": { id: "uk-driving-licence-none-" },
+    "Proof of personhood": { id: "proof-of-personhood-none-" },
     "Expired UK passport": { id: "uk-passport-expired-" },
     "Wrong recipient": { id: "nl-passport-wrong-recipient-" },
     HumanPass: { id: "humanpass-none-" },
     "Gym pass": { id: "gym-pass-none-" },
     "Pass without logo image": { id: "student-pass-no-logo-image-" },
-    "Prove you are 18+": { id: "prove-18-credential-full-", extra: "Response by POST" },
-    "Name, by redirect": { id: "first-last-name-credential-full-", extra: "Response by redirect" },
-    "Attestation (wallet refuses)": { id: "whole-driving-licence-attestation-full-", extra: "Today's wallet refuses" }
+    "Name from a proof of personhood signed by verification@": {
+      id: "proof-of-personhood-attestation-partial-",
+      extra: "Today's wallet refuses. The wallet with partial sharing accepts.",
+      step2: "Proof of personhood: 3 fields"
+    },
+    "Prove you are 18+": { id: "humanpass-credential-full-", extra: "Response by POST" },
+    "UK passport, by redirect": { id: "uk-passport-credential-full-", extra: "Response by redirect" },
+    "Whole driving licence as Attestation": { id: "uk-driving-licence-attestation-full-", extra: "Today's wallet refuses" }
   };
 
   test.each(labCases)("lab %s example %i (%s) gives a deeplink", async (kind, index, name) => {
@@ -323,8 +329,35 @@ describe("credential lab", () => {
     expect(expected).toBeDefined();
     expect(doc.getElementById("lab-meta").textContent.startsWith(expected.id)).toBe(true);
     if (expected.extra) expect(doc.getElementById("lab-extra").textContent).toContain(expected.extra);
+    if (expected.step2) expect(doc.getElementById("lab-step2-sum-text").textContent).toBe(expected.step2);
     doc.getElementById("lab-deeplink").value = "";
   }, 30000);
+
+  test("a daemon that does not answer shows that, and Try again recovers", async () => {
+    const { port } = daemon.address();
+    await new Promise((resolve) => daemon.close(resolve));
+    const html = await (await fetch(labBase)).text();
+    const dom = new JSDOM(html, {
+      url: `${labBase}#lab`, runScripts: "dangerously", resources: "usable", pretendToBeVisual: true,
+      beforeParse(window) {
+        window.fetch = (input, init) => fetch(new URL(String(input), window.document.baseURI), init);
+        window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+      }
+    });
+    try {
+      await new Promise((resolve) => dom.window.addEventListener("load", resolve));
+      const doc = dom.window.document;
+      await until(() => !doc.getElementById("lab-unavailable").hidden, "daemon message", 20000);
+      expect(doc.getElementById("lab-unavailable-title").textContent).toBe("The Verus daemon does not answer");
+      expect(doc.getElementById("lab-unavailable-actions").hidden).toBe(false);
+      daemon = http.createServer(fakeDaemon);
+      await new Promise((resolve) => daemon.listen(port, "127.0.0.1", resolve));
+      doc.getElementById("lab-reload").click();
+      await until(() => doc.getElementById("lab-unavailable").hidden && !doc.querySelector("[data-lab-kind]").disabled, "lab after Try again", 20000);
+    } finally {
+      dom.window.close();
+    }
+  }, 40000);
 
   // fetch() removes dot segments, so this sends the request line as written.
   const rawStatus = (line) => new Promise((resolve) => {

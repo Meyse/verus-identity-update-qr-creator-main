@@ -8,7 +8,6 @@ import {
   DataDescriptor, DataDescriptorKey, DataDescriptorOrdinalVDXFObject, DataResponseOrdinalVDXFObject, EHashTypes, GenericRequest,
   GenericResponse, OrdinalVDXFObject, UserDataRequestDetails, UserDataRequestOrdinalVDXFObject, VdxfUniValue,
 } from "verus-typescript-primitives";
-import { createHash } from "node:crypto";
 import { buildLeaves, RECIPIENT_KEY, type DecodedLeaf } from "./attestation.js";
 import type { Manifest } from "./make.js";
 import { STRESS_FIELDS, TEMPLATES } from "./templates.js";
@@ -160,20 +159,9 @@ function credentialChecks(v: CredentialVerdict, partial: boolean): Check[] {
   return v.leaves ? checks : checks.slice(0, 1);
 }
 
-const sha256 = (b: Buffer) => createHash("sha256").update(b).digest();
-
-/**
- * Does a shared leaf text match a search value (contract 2.2)? The UTF-8 bytes are equal, or the value has 32 bytes
- * and equals the SHA-256 (or SHA-256D) of the leaf text.
- */
-export function searchValueMatches(value: Buffer, text: string | undefined, hashType: number): boolean {
-  if (!value.length) return true;
-  if (text === undefined) return false;
-  const bytes = Buffer.from(text, "utf8");
-  if (value.equals(bytes)) return true;
-  if (value.length !== 32) return false;
-  const once = sha256(bytes);
-  return (hashType === EHashTypes.HASH_SHA256 && value.equals(once)) || (hashType === EHashTypes.HASH_SHA256D && value.equals(sha256(once)));
+/** Does a shared leaf text match a search value? Contract v1.3, 2.2: empty matches any; else the UTF-8 text must be equal (no hashes). */
+export function searchValueMatches(value: Buffer, text: string | undefined): boolean {
+  return !value.length || (text !== undefined && value.equals(Buffer.from(text, "utf8")));
 }
 
 /**
@@ -246,7 +234,6 @@ export async function verifyResponse(bytes: Buffer, m: Manifest, via: "post" | "
     const requested = ask?.hasRequestedKeys() ? ask.requestedKeys ?? [] : [];
     const requiredIssuer = ask?.hasSigner() ? ask.signer?.toIAddress() : undefined;
     const search = (ask?.searchDataKey ?? []).map((e) => { const key = Object.keys(e)[0]; return { key, value: Buffer.from(e[key]) }; });
-    const hashType = ask?.searchDataKeyHashType?.toNumber?.() ?? EHashTypes.HASH_SHA256;
     for (const a of answers) {
       const data = (a.data as any).data as DataDescriptor;
       const packet = data instanceof DataDescriptor ? data.toBuffer() : Buffer.alloc(0);
@@ -270,9 +257,9 @@ export async function verifyResponse(bytes: Buffer, m: Manifest, via: "post" | "
         // Search values (a title, a type): checked when the answer shares that field.
         for (const e of search.filter((x) => x.value.length)) {
           const leaf = v.leaves.find((l) => l.key === e.key);
-          const want = e.value.length === 32 && !/^[\x20-\x7e]+$/.test(e.value.toString("utf8")) ? `hash ${e.value.toString("hex").slice(0, 16)}…` : `"${e.value.toString("utf8")}"`;
+          const want = `"${e.value.toString("utf8")}"`;
           if (!leaf) { credNotes.push(`The request searches ${fieldLabel(e.key)} = ${want}, but the answer does not share that field, so this tool cannot confirm it.`); continue; }
-          const ok = searchValueMatches(e.value, leaf.message, hashType);
+          const ok = searchValueMatches(e.value, leaf.message);
           cc.push({ name: `Matches the search (${fieldLabel(e.key)})`, pass: ok, ...(ok ? {} : { detail: `the answer has "${leaf.message ?? ""}", the request asks for ${want}` }) });
         }
         if (partial && !v.leaves.some((l) => l.key === keyId("credential.expirydate"))) credNotes.push("The answer does not share the expiry date, so this tool cannot check it.");

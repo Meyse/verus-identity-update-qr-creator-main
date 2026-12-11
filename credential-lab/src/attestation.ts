@@ -188,15 +188,22 @@ export function partialLeafProblems(mmr: any, label: (i: number) => string = (i)
 }
 
 /**
- * Builds a partial answer from a stored credential (contract section 3): the same version, hash types, root and
- * full hash vector; only the leaves whose key is in `keep`, unchanged and in their original order. The lab's
- * reference responder for `pnpm respond`; `lib` is the library copy the caller works with.
+ * Builds a partial answer from a stored credential (contract v1.3, section 3): the same version and hash types;
+ * the root and the full hash vector as object data only; only the leaves whose key is in `keep`, in their original
+ * order, each as its object data and salt (a flat leaf also keeps its label and mimetype). The lab's reference
+ * responder for `pnpm respond`; `lib` is the library copy the caller works with.
  */
-export function partialMmr(mmr: any, keep: (key: string) => boolean, lib: any = { MMRDescriptor, DataDescriptorKey }): any {
-  const keyOf = (d: any) => { const j = d.toJson(); return j?.objectdata?.[lib.DataDescriptorKey.vdxfid]?.label ?? j?.label; };
+export function partialMmr(mmr: any, keep: (key: string) => boolean, lib: any = { MMRDescriptor, DataDescriptor, DataDescriptorKey }): any {
+  const nestedKey = (d: any) => d.toJson()?.objectdata?.[lib.DataDescriptorKey.vdxfid]?.label;
+  const bare = (d: any) => new lib.DataDescriptor({ version: d.version, objectdata: Buffer.from(d.objectdata) });
+  const leaf = (d: any) => new lib.DataDescriptor({
+    version: d.version, objectdata: Buffer.from(d.objectdata), salt: Buffer.from(d.salt ?? []),
+    ...(nestedKey(d) ? {} : { label: d.label, ...(d.mimeType ? { mimeType: d.mimeType } : {}) }),
+  });
   return new lib.MMRDescriptor({
     version: mmr.version, objectHashType: mmr.objectHashType, mmrHashType: mmr.mmrHashType,
-    mmrRoot: mmr.mmrRoot, mmrHashes: mmr.mmrHashes, dataDescriptors: mmr.dataDescriptors.filter((d: any) => keep(keyOf(d))),
+    mmrRoot: bare(mmr.mmrRoot), mmrHashes: bare(mmr.mmrHashes),
+    dataDescriptors: mmr.dataDescriptors.filter((d: any) => keep(nestedKey(d) ?? d.label)).map(leaf),
   });
 }
 
