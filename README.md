@@ -46,7 +46,8 @@ Build and start the web server:
 pnpm ui
 ```
 
-This will start the server (default port 3000; `UI_PORT` changes it). Open `http://127.0.0.1:3000` to
+This will start the server (default port 3000; `UI_PORT` changes it, and `UI_HOST=127.0.0.1` makes it
+listen on this computer only). Open `http://127.0.0.1:3000` to
 access the UI. The switch at the top of the page has two views: **Requests** and **Credential lab**
 (see below). The theme control next to it chooses System, Light or Dark; the page keeps the choice.
 
@@ -104,7 +105,9 @@ uses it (`http://127.0.0.1:3000/#lab`). The server loads the lab's own code from
 
 - `/lab/api/...` and `/lab/out/...` for the page. These answer only this computer: the caller must be
   on the loopback, the `Host` header must name the loopback and this port, and a browser request must
-  come from this page's own origin. Open the page at `http://127.0.0.1:<port>` or
+  come from this page's own origin. A request that a proxy forwarded (`Forwarded`, `X-Forwarded-*`,
+  `X-Real-IP` or `Via` header) is refused too, so the lab does not work behind a reverse proxy or a
+  `BASE_PATH` prefix. Open the page at `http://127.0.0.1:<port>` or
   `http://localhost:<port>` to use the lab; from another address the view says why it is not available.
   The view also does not run inside a frame.
 - `/data/<id>` and `/response/<id>` for the phone: the hosted credential data and the share response.

@@ -32,7 +32,8 @@
   let state = "kind"; // kind | form | result | error
   let current = null; // the manifest on show
   let retry = null; // repeats the last make action
-  let watching = null; // the share request whose response is polled
+  let watching = 0; // the current poll; a new poll or leaving the view ends the old one
+  let busy = false; // a sign call is running: no second one until it ends
   let askCount = 0; // recent share requests in the list
 
   // ── Server calls ────────────────────────────────────────────────────
@@ -60,7 +61,10 @@
     $("lab-step1-body").hidden = state !== "kind";
     $("lab-step1-sum").hidden = state === "kind";
     $("lab-step1-sum-text").textContent = picked ? KIND_NAMES[kind] : "";
-    kindButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.labKind === kind)));
+    kindButtons.forEach((b) => {
+      b.setAttribute("aria-pressed", String(b.dataset.labKind === kind));
+      b.disabled = options === null;
+    });
 
     const showResult = state === "result" || state === "error";
     $("lab-step2").classList.toggle("locked", state === "kind");
@@ -82,7 +86,7 @@
 
   const setState = (next, focusTarget) => {
     state = next;
-    if (next !== "result") watching = null;
+    if (next !== "result") watching += 1;
     render();
     if (focusTarget) focusTarget.focus();
   };
@@ -91,6 +95,10 @@
     $("lab-unavailable-text").textContent = text;
     $("lab-unavailable").hidden = false;
     ["lab-step1", "lab-step2", "lab-step3", "lab-asks"].forEach((id) => { $(id).hidden = true; });
+  };
+  const available = () => {
+    $("lab-unavailable").hidden = true;
+    ["lab-step1", "lab-step2", "lab-step3"].forEach((id) => { $(id).hidden = false; });
   };
 
   // ── Details ─────────────────────────────────────────────────────────
@@ -212,6 +220,11 @@
     if (target.dataset.labGoto === "form") setState("form", (kind === "ask" ? askForm : offerForm).querySelector("[type=submit]"));
   });
 
+  const setBusy = (value) => {
+    busy = value;
+    ["lab-make-offer", "lab-make-ask", "lab-retry", "lab-again"].forEach((id) => { $(id).disabled = value; });
+  };
+
   const showError = (message, again) => {
     $("lab-error").textContent = message;
     retry = again;
@@ -244,16 +257,19 @@
 
   $("lab-check").addEventListener("click", async () => {
     if (!current) return;
+    const id = current.id;
     const status = $("lab-check-status");
     $("lab-check").disabled = true;
     status.className = "status";
     status.textContent = "Checking…";
     try {
-      const r = await post("api/check", { id: current.id });
+      const r = await post("api/check", { id });
+      if (current?.id !== id) return; // another result is on show now
       status.className = `status ${r.asExpected ? "ok" : "bad"}`;
       status.textContent = `${r.pass ? "Pass" : `Fail: ${r.reasons.join(", ")}`} (expected ${r.expected.pass ? "pass" : `fail: ${r.expected.reason}`})`;
       $("lab-check-notes").replaceChildren(...r.notes.map((n) => el("li", { textContent: n })));
     } catch (error) {
+      if (current?.id !== id) return;
       status.className = "status bad";
       status.textContent = error.message;
     } finally {
@@ -298,9 +314,10 @@
   };
 
   const makeOffer = async (body) => {
+    if (busy) return;
     const status = $("lab-offer-status");
     status.textContent = "Signing with the daemon…";
-    $("lab-make-offer").disabled = true;
+    setBusy(true);
     try {
       const m = await post("api/offer", body);
       status.textContent = "";
@@ -310,7 +327,7 @@
       status.textContent = "";
       showError(error.message, () => makeOffer(body));
     } finally {
-      $("lab-make-offer").disabled = false;
+      setBusy(false);
     }
   };
   let lastOfferBody = null;
@@ -356,8 +373,8 @@
   };
 
   const watchResponse = async (m) => {
-    const me = m.id;
-    watching = me;
+    watching += 1;
+    const me = watching;
     const panel = $("lab-response-body");
     for (;;) {
       const s = await get(`api/response/${m.id}`).catch(() => null);
@@ -370,7 +387,17 @@
 
   const openAsk = (m) => {
     if (kind !== "ask") { kind = "ask"; buildExamples(); }
-    if (m.template && $("lab-ask").querySelector(`option[value="${m.template}"]`)) $("lab-ask").value = m.template;
+    if (m.template && $("lab-ask").querySelector(`option[value="${m.template}"]`)) {
+      $("lab-ask").value = m.template;
+      renderAsk();
+    }
+    // Edit then shows the settings this request was made with.
+    const restore = (id, value) => {
+      if (value && $(id).querySelector(`option[value="${value}"]`)) $(id).value = value;
+    };
+    restore("lab-signer", m.issuer);
+    restore("lab-response", m.response || "none");
+    if (m.requestType && m.dataType) restore("lab-variant", `${m.requestType} ${m.dataType}`);
     const accepts = m.walletAccepts ? "Today's wallet accepts this request." : "Today's wallet refuses this request: it accepts only Credential with full data.";
     const reply = m.response === "none" || !m.response
       ? "No response address: the wallet signs and sends nothing."
@@ -385,11 +412,12 @@
   };
 
   const makeAsk = async () => {
+    if (busy) return;
     const status = $("lab-ask-status");
     const [requestType, dataType] = $("lab-variant").value.split(" ");
     const body = { template: $("lab-ask").value, signer: $("lab-signer").value, requestType, dataType, response: $("lab-response").value };
     status.textContent = "Signing with the daemon…";
-    $("lab-make-ask").disabled = true;
+    setBusy(true);
     try {
       const m = await post("api/ask", body);
       status.textContent = "";
@@ -399,7 +427,7 @@
       status.textContent = "";
       showError(error.message, () => askForm.requestSubmit());
     } finally {
-      $("lab-make-ask").disabled = false;
+      setBusy(false);
     }
   };
 
@@ -417,11 +445,13 @@
     try {
       options = await get("api/options");
     } catch (error) {
+      loading = null; // the next visit to the view tries again
       unavailable(error.status === 403
         ? `The credential lab answers only on the computer that runs it, when this page is opened directly at http://127.0.0.1 or http://localhost with the server's port. Reason: ${error.message}.`
         : `The credential lab could not start: ${error.message}`);
       return;
     }
+    available();
     $("lab-cases").replaceChildren(...options.badCases.map((c, index) => el("label", {},
       el("input", { type: "radio", name: "lab-case", value: c.id, checked: index === 0 }),
       c.id === "none" ? "Good" : c.id[0].toUpperCase() + c.id.slice(1).replace(/-/g, " "))));
@@ -448,7 +478,14 @@
   window.labView = {
     activate() {
       loading ??= load();
+      // Back in the view with a share request on show: watch its response again.
+      if (state === "result" && current?.type === "ask" && current.response && current.response !== "none") watchResponse(current);
       return loading;
+    },
+    // shell.js calls this when another view opens: stop polling and close the full-screen QR.
+    deactivate() {
+      watching += 1;
+      closeFocus();
     }
   };
   render();

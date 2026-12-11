@@ -6,6 +6,10 @@
   if (!views.requests || !views.lab) return;
   const buttons = Array.from(document.querySelectorAll(".views [data-view]"));
   const signer = $("signer");
+  // The network badge: the requests use the configured network; the lab runs on testnet only.
+  const badge = document.querySelector(".env");
+  const badgeText = badge?.textContent;
+  const badgeMainnet = badge?.classList.contains("mainnet");
 
   const viewFromUrl = () => (window.location.hash.startsWith("#lab") ? "lab" : "requests");
 
@@ -19,7 +23,13 @@
     // The signing ID belongs to the requests. The lab picks its identities in its own steps.
     if (signer) signer.hidden = name !== "requests";
     document.title = name === "lab" ? "Credential lab · QR creator" : "QR creator";
-    if (name === "lab" && window.labView) window.labView.activate();
+    if (badge) {
+      badge.textContent = name === "lab" ? "Testnet" : badgeText;
+      badge.classList.toggle("mainnet", name !== "lab" && badgeMainnet);
+    }
+    if (!window.labView) return;
+    if (name === "lab") window.labView.activate();
+    else window.labView.deactivate();
   };
 
   buttons.forEach((button) => button.addEventListener("click", () => {

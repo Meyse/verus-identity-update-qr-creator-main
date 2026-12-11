@@ -23,6 +23,12 @@ describe("server guards", () => {
     const r = await raw("GET /api/options HTTP/1.1\r\nHost: evil.example");
     expect(r).toMatch(/^HTTP\/1.1 403/);
   });
+  it("refuses a request that a proxy forwarded", async () => {
+    expect((await post({ "X-Forwarded-For": "203.0.113.9" })).status).toBe(403);
+    const r = await raw("GET /api/options HTTP/1.1\r\nVia: 1.1 proxy");
+    expect(r).toMatch(/^HTTP\/1.1 403/);
+    expect(r).toContain("forwarded request");
+  });
   it("forbids framing the management page", async () => {
     const r = await fetch(`http://127.0.0.1:${port}/`);
     expect(r.headers.get("x-frame-options")).toBe("DENY");

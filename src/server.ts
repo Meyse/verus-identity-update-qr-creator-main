@@ -24,12 +24,18 @@ const normalizeBasePath = (value?: string) => {
     return "";
   }
 
-  const trimmed = value.trim();
-  if (!trimmed || trimmed === "/") {
+  const trimmed = value.trim().replace(/^\/+|\/+$/g, "");
+  if (!trimmed) {
     return "";
   }
 
-  return `/${trimmed.replace(/^\/+|\/+$/g, "")}`;
+  // The value goes into <base href>: allow only plain path segments, so it can never point at another origin.
+  const segments = trimmed.split("/");
+  if (segments.some((segment) => !/^[A-Za-z0-9._~-]+$/.test(segment) || segment === "." || segment === "..")) {
+    return "";
+  }
+
+  return `/${segments.join("/")}`;
 };
 
 const defaultBasePath = normalizeBasePath(process.env.BASE_PATH);
@@ -90,6 +96,8 @@ app.get("/", (req, res) => {
     ? `${requestedBasePath || defaultBasePath}/`
     : "/";
 
+  // The page stays frameable (Monkins embeds it); base-uri keeps <base> on this origin.
+  res.setHeader("Content-Security-Policy", "base-uri 'self'");
   res.render("index", { assetBaseHref, network });
 });
 
@@ -341,7 +349,9 @@ app.post("/api/generate-user-data-qr", generateUserDataQr);
 
 if (require.main === module) {
   // A redirect response from the phone travels in the URL: allow larger request heads than Node's 16 kB default.
-  http.createServer({ maxHeaderSize: 256 * 1024 }, app).listen(port, () => {
+  // UI_HOST limits the listening address (for example 127.0.0.1); unset keeps Node's default.
+  const host = process.env.UI_HOST?.trim() || undefined;
+  http.createServer({ maxHeaderSize: 256 * 1024 }, app).listen(port, host, () => {
     console.log(`Local UI server running at http://localhost:${port}`);
   });
 }

@@ -57,8 +57,12 @@ const PUBLIC_FILES: Record<string, (res: http.ServerResponse) => void> = {
  * and an Origin or Sec-Fetch-Site header, when a browser sends one, must be this page's own origin.
  * Returns the reason to refuse, or null.
  */
+const FORWARD_HEADERS = ["forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip", "via"];
+
 export function refuseCaller(req: http.IncomingMessage, api: boolean): string | null {
   if (!["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress ?? "")) return "local only";
+  // A local reverse proxy makes every caller look local: refuse anything a proxy forwarded.
+  if (FORWARD_HEADERS.some((h) => req.headers[h] !== undefined)) return "forwarded request";
   const port = req.socket.localPort;
   const names = ["127.0.0.1", "localhost", "[::1]"];
   const hosts = names.flatMap((n) => (port === 80 ? [n, `${n}:80`] : [`${n}:${port}`]));

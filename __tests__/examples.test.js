@@ -180,6 +180,20 @@ test("user data request carries the encrypt-to z-address", async () => {
 // server (src/server.ts with tsx) as a child process. Its lab talks to a fake
 // VRSCTEST daemon here, which answers with the recorded signdata results.
 // The requests API (/api/*) still goes to the in-process server above.
+test("basePath only sets a base on this origin", async () => {
+  const baseHref = async (value) => {
+    const response = await fetch(new URL(`?basePath=${encodeURIComponent(value)}`, base));
+    expect(response.headers.get("content-security-policy")).toBe("base-uri 'self'");
+    return /<base href="([^"]*)"/.exec(await response.text())[1];
+  };
+  expect(await baseHref("monkins/qr")).toBe("/monkins/qr/");
+  expect(await baseHref("/qr/")).toBe("/qr/");
+  expect(await baseHref("\\evil.example")).toBe("/");
+  expect(await baseHref("//evil.example")).toBe("/evil.example/");
+  expect(await baseHref("a/../b")).toBe("/");
+  expect(await baseHref("https://evil.example")).toBe("/");
+});
+
 describe("credential lab", () => {
   const fs = require("fs");
   const os = require("os");
@@ -230,7 +244,7 @@ describe("credential lab", () => {
     const port = await freePort();
     labBase = `http://127.0.0.1:${port}/`;
     const tsx = path.resolve(__dirname, "..", "node_modules", ".bin", "tsx");
-    const env = { ...process.env, UI_PORT: String(port), VRSCTEST_CONF: conf, CREDENTIAL_LAB_OUT_DIR: path.join(tmp, "out") };
+    const env = { ...process.env, UI_PORT: String(port), VRSCTEST_CONF: conf, CREDENTIAL_LAB_OUT_DIR: path.join(tmp, "out"), UI_HOST: "127.0.0.1" };
     delete env.PUBLIC_ORIGIN;
     delete env.PORT;
     child = spawn(tsx, ["src/server.ts"], { cwd: path.resolve(__dirname, ".."), env, stdio: ["ignore", "pipe", "pipe"] });
@@ -258,7 +272,8 @@ describe("credential lab", () => {
     });
     await new Promise((resolve) => labDom.window.addEventListener("load", resolve));
     const doc = labDom.window.document;
-    await until(() => doc.querySelectorAll("#lab-ask option").length > 0, "lab options", 20000);
+    // The kind buttons work once the lab has its options and recent requests.
+    await until(() => doc.querySelector("[data-lab-kind]") && !doc.querySelector("[data-lab-kind]").disabled, "lab options", 20000);
   }, 40000);
 
   afterAll(async () => {
@@ -272,7 +287,21 @@ describe("credential lab", () => {
     list.map((example, index) => [kind, index, example.name])
   );
 
-  test.each(labCases)("lab %s example %i (%s) gives a deeplink", async (kind, index) => {
+  // What each example must make: the ID starts with template, case (or request type and data), and
+  // share requests name their response mode.
+  const labExpected = {
+    "UK driving licence": { id: "uk-driving-licence-none-" },
+    "Expired UK passport": { id: "uk-passport-expired-" },
+    "Wrong recipient": { id: "nl-passport-wrong-recipient-" },
+    HumanPass: { id: "humanpass-none-" },
+    "Gym pass": { id: "gym-pass-none-" },
+    "Pass without logo image": { id: "student-pass-no-logo-image-" },
+    "Prove you are 18+": { id: "prove-18-credential-full-", extra: "Response by POST" },
+    "Name, by redirect": { id: "first-last-name-credential-full-", extra: "Response by redirect" },
+    "Attestation (wallet refuses)": { id: "whole-driving-licence-attestation-full-", extra: "Today's wallet refuses" }
+  };
+
+  test.each(labCases)("lab %s example %i (%s) gives a deeplink", async (kind, index, name) => {
     const doc = labDom.window.document;
     expect(doc.getElementById("view-lab").hidden).toBe(false);
     if (doc.getElementById("lab-step1-body").hidden) doc.querySelector('#lab-step1-sum [data-lab-goto="kind"]').click();
@@ -290,8 +319,22 @@ describe("credential lab", () => {
     expect(errorBox.hidden ? "" : doc.getElementById("lab-error").textContent).toBe("");
     expect(doc.getElementById("lab-deeplink").value).toMatch(/^verus:\/\/1\//);
     expect(doc.getElementById("lab-step3-body").hidden).toBe(false);
+    const expected = labExpected[name];
+    expect(expected).toBeDefined();
+    expect(doc.getElementById("lab-meta").textContent.startsWith(expected.id)).toBe(true);
+    if (expected.extra) expect(doc.getElementById("lab-extra").textContent).toContain(expected.extra);
     doc.getElementById("lab-deeplink").value = "";
   }, 30000);
+
+  // fetch() removes dot segments, so this sends the request line as written.
+  const rawStatus = (line) => new Promise((resolve) => {
+    const { port } = new URL(labBase);
+    const socket = require("net").connect(Number(port), "127.0.0.1", () => socket.write(`${line}\r\nHost: 127.0.0.1:${port}\r\nConnection: close\r\n\r\n`));
+    let out = "";
+    socket.on("data", (c) => { out += c; });
+    socket.on("end", () => resolve(Number(out.split(" ")[1])));
+    socket.on("error", () => resolve(0));
+  });
 
   test("the lab keeps its guards on the shared server", async () => {
     const offer = (headers) => fetch(new URL("lab/api/offer", labBase), {
@@ -301,6 +344,8 @@ describe("credential lab", () => {
     expect((await offer({ "Sec-Fetch-Site": "cross-site" })).status).toBe(403);
     // The lab's own management page is not served; the phone routes are open.
     expect((await fetch(new URL("lab/", labBase))).status).toBe(404);
+    // A dot segment must not reach the lab's own page either.
+    expect(await rawStatus("GET /lab/api/../ HTTP/1.1")).toBe(404);
     const hosted = fs.readdirSync(path.join(tmp, "out")).find((d) => fs.existsSync(path.join(tmp, "out", d, "data.hex")));
     expect((await fetch(new URL(`data/${hosted}`, labBase))).status).toBe(200);
   });

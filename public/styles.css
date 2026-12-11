@@ -412,6 +412,7 @@ pre.code {
 .focus img { width: min(86vh, 94vw); height: min(86vh, 94vw); image-rendering: pixelated; }
 .focus .btns { font-size: 14px; }
 .focus .btn { background: var(--qr-bg); color: var(--qr-ink); border-color: var(--qr-line); }
+.focus :focus-visible { outline-color: var(--qr-ink); }
 
 /* Share response, drawn by the lab's own renderer (lab/result.js) */
 .resp-state { font-weight: 600; overflow-wrap: anywhere; }
