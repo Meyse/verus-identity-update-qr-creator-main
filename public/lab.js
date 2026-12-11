@@ -418,7 +418,7 @@
       options = await get("api/options");
     } catch (error) {
       unavailable(error.status === 403
-        ? `The credential lab answers only on the computer that runs it. Open http://127.0.0.1:${window.location.port || "80"}/ there. (${error.message})`
+        ? `The credential lab answers only on the computer that runs it, when this page is opened directly at http://127.0.0.1 or http://localhost with the server's port. Reason: ${error.message}.`
         : `The credential lab could not start: ${error.message}`);
       return;
     }
