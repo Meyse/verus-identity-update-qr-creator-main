@@ -1,8 +1,8 @@
 /* QR creator, layout "A. Steps": one column, three steps (kind, details, QR).
    Neutral surfaces, one blue accent for the primary action and links.
    System sans and system mono only. Selected = soft fill + full outline.
-   Colours come only from the tokens below. Dark tokens apply with the system
-   setting, or with <html data-theme="dark">; data-theme="light" keeps light. */
+   Colours come only from the tokens below. Dark tokens follow the system setting
+   (prefers-color-scheme); the page has no theme control. */
 
 :root {
   color-scheme: light;
@@ -45,32 +45,9 @@
   --s7: 48px;
 }
 
-/* Dark tokens: one set, used by the system setting and by the Dark choice. */
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --page: #0e1014;
-  --bg: #15181e;
-  --panel: #1a1d24;
-  --soft: #242833;
-  --line: #2e3340;
-  --line-strong: #6f7889;
-  --text: #e9ebf0;
-  --muted: #a7aebb;
-  --faint: #8f97a5;
-  --accent: #8db0ff;
-  --accent-hover: #a9c3ff;
-  --accent-soft: #1c2944;
-  --err: #ff8f80;
-  --err-text: #ffc9c1;
-  --err-soft: #2e1715;
-  --ok: #5fd39a;
-  --on-accent: #0e1014;
-  --on-ok: #0e1014;
-  --shadow: rgba(0, 0, 0, 0.5);
-  --backdrop: rgba(0, 0, 0, 0.6);
-}
+/* Dark tokens: used when the system setting is dark. */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root {
     color-scheme: dark;
     --page: #0e1014;
     --bg: #15181e;
@@ -145,10 +122,6 @@ svg.i {
 }
 .views button:hover { color: var(--text); }
 .views button[aria-current="page"] { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
-.theme {
-  min-height: 32px; padding: 0 var(--s2); border-radius: 999px;
-  border: 1px solid var(--line-strong); background-color: var(--panel); color: var(--text); font-size: 13px; cursor: pointer;
-}
 
 /* Signing ID: a chip that opens a small panel */
 .signer { position: relative; }

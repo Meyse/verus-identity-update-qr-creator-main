@@ -1,4 +1,4 @@
-// Page shell: the view switch (Requests | Credential lab) and the theme choice.
+// Page shell: the view switch (Requests | Credential lab).
 // The view is in the URL (#lab), so a reload and Back keep it.
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -45,18 +45,4 @@
   window.addEventListener("hashchange", () => show(viewFromUrl()));
   window.addEventListener("popstate", () => show(viewFromUrl()));
   show(viewFromUrl());
-
-  // Theme: System (no attribute), Light or Dark. Kept across reloads.
-  const theme = $("theme");
-  if (theme) {
-    let saved = null;
-    try { saved = window.localStorage.getItem("qr-creator.theme"); } catch { /* not available */ }
-    theme.value = saved === "light" || saved === "dark" ? saved : "system";
-    theme.addEventListener("change", () => {
-      const value = theme.value;
-      if (value === "light" || value === "dark") document.documentElement.setAttribute("data-theme", value);
-      else document.documentElement.removeAttribute("data-theme");
-      try { window.localStorage.setItem("qr-creator.theme", value); } catch { /* not available */ }
-    });
-  }
 })();

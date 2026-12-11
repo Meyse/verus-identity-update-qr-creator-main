@@ -49,7 +49,7 @@ pnpm ui
 This will start the server (default port 3000; `UI_PORT` changes it, and `UI_HOST=127.0.0.1` makes it
 listen on this computer only). Open `http://127.0.0.1:3000` to
 access the UI. The switch at the top of the page has two views: **Requests** and **Credential lab**
-(see below). The theme control next to it chooses System, Light or Dark; the page keeps the choice.
+(see below). The page follows the system's light or dark setting.
 
 ### Request kinds
 

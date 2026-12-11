@@ -16,13 +16,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>QR creator</title>
     <base href="<%= assetBaseHref %>" />
-    <script>
-      // The theme choice, before the first paint. "system" (or nothing) follows the system setting.
-      try {
-        var theme = localStorage.getItem("qr-creator.theme");
-        if (theme === "light" || theme === "dark") document.documentElement.setAttribute("data-theme", theme);
-      } catch (e) {}
-    </script>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -44,11 +37,6 @@
         <button type="button" data-view="requests" aria-current="page">Requests</button>
         <button type="button" data-view="lab"><svg class="i"><use href="#i-flask"/></svg>Credential lab</button>
       </nav>
-      <select class="theme" id="theme" aria-label="Theme">
-        <option value="system">System theme</option>
-        <option value="light">Light</option>
-        <option value="dark">Dark</option>
-      </select>
       <details class="signer" id="signer">
         <summary class="chip empty" id="signer-chip" aria-label="Signing ID">
           <svg class="i"><use href="#i-user"/></svg><span class="mono" id="signer-chip-text">Choose signing ID</span><svg class="i"><use href="#i-down"/></svg>
