@@ -196,6 +196,9 @@ importers:
       qrcode-terminal:
         specifier: ^0.12.0
         version: 0.12.0
+      tsx:
+        specifier: 4.23.15
+        version: 4.23.15
       verus-typescript-primitives:
         specifier: github:VerusCoin/verus-typescript-primitives#4e086099d9f0ee91e198c890a06b6caff046052e
         version: https://codeload.github.com/VerusCoin/verus-typescript-primitives/tar.gz/4e086099d9f0ee91e198c890a06b6caff046052e

@@ -1,4 +1,5 @@
 import * as path from "path";
+import * as http from "http";
 import * as fs from "fs";
 import * as crypto from "crypto";
 import express = require("express");
@@ -15,8 +16,7 @@ const {
   RPC_HOST,
   RPC_PORT,
   RPC_USER,
-  RPC_PASSWORD,
-  CREDENTIAL_LAB_URL
+  RPC_PASSWORD
 } = require("../config.js");
 
 const normalizeBasePath = (value?: string) => {
@@ -35,14 +35,50 @@ const normalizeBasePath = (value?: string) => {
 const defaultBasePath = normalizeBasePath(process.env.BASE_PATH);
 
 // The "Credential lab" link in the top bar. It opens the lab's own page.
-const credentialLabUrl = [process.env.CREDENTIAL_LAB_URL, CREDENTIAL_LAB_URL]
-  .find((value): value is string => typeof value === "string" && value.trim().length > 0)?.trim()
-  ?? "http://127.0.0.1:8790";
+const portEnv = process.env.UI_PORT ?? process.env.PORT;
+const port = portEnv ? parseNumber(portEnv, "UI_PORT") : 3000;
+
+// The credential lab writes this origin into its QR codes (hosted data and response addresses).
+// Without PUBLIC_ORIGIN it is this server on the loopback.
+if (!process.env.PUBLIC_ORIGIN?.trim()) {
+  process.env.PUBLIC_ORIGIN = `http://127.0.0.1:${port}`;
+}
+
+type LabModule = {
+  labPath(url: string): string | null;
+  handleLab(req: http.IncomingMessage, res: http.ServerResponse, path: string): Promise<void>;
+};
+let labModule: Promise<LabModule> | undefined;
+// The lab is an ES module in TypeScript (credential-lab/). tsx loads its own source, on first use.
+const loadLab = (): Promise<LabModule> => {
+  labModule ??= (async () => {
+    const { tsImport } = require("tsx/esm/api") as { tsImport(specifier: string, parent: string): Promise<LabModule> };
+    return tsImport(path.resolve(__dirname, "..", "credential-lab", "src", "mount.ts"), __filename);
+  })();
+  labModule.catch(() => { labModule = undefined; });
+  return labModule;
+};
+const LAB_PATH = /^\/(lab\/|data\/|response\/|result\.(js|css)$)/;
+
 const network = Number(RPC_PORT) === 18843 ? "Testnet" : "Mainnet";
 
 const app = express();
 app.set("view engine", "ejs");
 app.set("views", path.resolve(__dirname, "..", "views"));
+
+// Credential lab routes, before the JSON parser: the lab reads its own request bodies.
+app.use(async (req, res, next) => {
+  if (!LAB_PATH.test(req.path)) return next();
+  try {
+    const lab = await loadLab();
+    const labUrl = lab.labPath(req.url);
+    if (labUrl === null) return next();
+    await lab.handleLab(req, res, labUrl);
+  } catch (error) {
+    console.error("Credential lab failed:", error);
+    if (!res.headersSent) res.status(500).json({ error: "The credential lab could not start." });
+  }
+});
 app.use(express.json({ limit: "2mb" }));
 app.use(express.static(path.resolve(__dirname, "..", "public")));
 
@@ -54,7 +90,7 @@ app.get("/", (req, res) => {
     ? `${requestedBasePath || defaultBasePath}/`
     : "/";
 
-  res.render("index", { assetBaseHref, credentialLabUrl, network });
+  res.render("index", { assetBaseHref, network });
 });
 
 app.get("/api/identities", async (_req, res) => {
@@ -303,11 +339,9 @@ app.post("/api/sign-attestation-packet", signAttestationPacket);
 app.post("/api/generate-attestation-qr", generateAttestationQr);
 app.post("/api/generate-user-data-qr", generateUserDataQr);
 
-const portEnv = process.env.UI_PORT ?? process.env.PORT;
-const port = portEnv ? parseNumber(portEnv, "UI_PORT") : 3000;
-
 if (require.main === module) {
-  app.listen(port, () => {
+  // A redirect response from the phone travels in the URL: allow larger request heads than Node's 16 kB default.
+  http.createServer({ maxHeaderSize: 256 * 1024 }, app).listen(port, () => {
     console.log(`Local UI server running at http://localhost:${port}`);
   });
 }

@@ -1,5 +1,4 @@
 <%
-  const labUrl = typeof credentialLabUrl === "string" && credentialLabUrl ? credentialLabUrl : "http://127.0.0.1:8790";
   const net = typeof network === "string" ? network : "Testnet";
   const kinds = [
     { id: "update", p: "update", copy: "update-copy-button", name: "Update Identity", desc: "Change fields on a VerusID.", json: false },
@@ -17,6 +16,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>QR creator</title>
     <base href="<%= assetBaseHref %>" />
+    <script>
+      // The theme choice, before the first paint. "system" (or nothing) follows the system setting.
+      try {
+        var theme = localStorage.getItem("qr-creator.theme");
+        if (theme === "light" || theme === "dark") document.documentElement.setAttribute("data-theme", theme);
+      } catch (e) {}
+    </script>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -34,7 +40,15 @@
       <h1 class="brand">QR creator</h1>
       <span class="env<%= net === 'Mainnet' ? ' mainnet' : '' %>"><%= net %></span>
       <span class="sp"></span>
-      <a class="navlink" href="<%= labUrl %>" target="_blank" rel="noopener"><svg class="i"><use href="#i-flask"/></svg>Credential lab</a>
+      <nav class="views" aria-label="View">
+        <button type="button" data-view="requests" aria-current="page">Requests</button>
+        <button type="button" data-view="lab"><svg class="i"><use href="#i-flask"/></svg>Credential lab</button>
+      </nav>
+      <select class="theme" id="theme" aria-label="Theme">
+        <option value="system">System theme</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
       <details class="signer" id="signer">
         <summary class="chip empty" id="signer-chip" aria-label="Signing ID">
           <svg class="i"><use href="#i-user"/></svg><span class="mono" id="signer-chip-text">Choose signing ID</span><svg class="i"><use href="#i-down"/></svg>
@@ -55,7 +69,7 @@
       </details>
     </header>
 
-    <main class="steps">
+    <main class="steps" id="view-requests">
       <!-- Step 1 -->
       <section class="step" id="step1">
         <div class="step-h">
@@ -134,6 +148,8 @@
       </section>
     </main>
 
+    <%- include('./lab') %>
+
     <% kinds.forEach(function (k) { %>
     <dialog class="ref-dialog" data-ref="<%= k.id %>" aria-label="<%= k.name %> field reference">
       <div class="ref-head">
@@ -147,5 +163,9 @@
     <script src="app.js"></script>
     <script src="examples.js"></script>
     <script src="steps.js"></script>
+    <script src="lab/result.js"></script>
+    <script src="lab-examples.js"></script>
+    <script src="lab.js"></script>
+    <script src="shell.js"></script>
   </body>
 </html>

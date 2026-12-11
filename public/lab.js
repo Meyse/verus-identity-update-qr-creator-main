@@ -1,0 +1,455 @@
+// Credential lab view: the same three steps as the requests (what to make, details, QR code).
+// It talks to the lab's own API under lab/api/ on this server. The lab answers only callers on
+// this computer, so the view explains that when the page is opened from elsewhere.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const view = $("view-lab");
+  if (!view) return;
+
+  const el = (tag, props = {}, ...kids) => {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...kids.filter((k) => k !== null && k !== undefined && k !== ""));
+    return node;
+  };
+  const storage = {
+    get(key) { try { return window.localStorage.getItem(key); } catch { return null; } },
+    set(key, value) { try { window.localStorage.setItem(key, value); } catch { /* not available */ } }
+  };
+  const fire = (node) => {
+    node.dispatchEvent(new Event("input", { bubbles: true }));
+    node.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+
+  const KIND_NAMES = { credential: "Credential", pass: "Pass", ask: "Share request" };
+  const kindButtons = Array.from(view.querySelectorAll("[data-lab-kind]"));
+  const offerForm = $("lab-offer-form");
+  const askForm = $("lab-ask-form");
+  const examples = window.QR_LAB_EXAMPLES || {};
+
+  let options = null;
+  let loading = null;
+  let kind = null;
+  let state = "kind"; // kind | form | result | error
+  let current = null; // the manifest on show
+  let retry = null; // repeats the last make action
+  let watching = null; // the share request whose response is polled
+  let askCount = 0; // recent share requests in the list
+
+  // ── Server calls ────────────────────────────────────────────────────
+
+  const readJson = async (response) => {
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw Object.assign(new Error(body.error || `HTTP ${response.status}`), { status: response.status });
+    return body;
+  };
+  const get = (path) => fetch(`lab/${path}`, { cache: "no-store" }).then(readJson);
+  const post = (path, body) => fetch(`lab/${path}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+  }).then(readJson);
+
+  // ── Render ──────────────────────────────────────────────────────────
+
+  const summary = () => {
+    if (kind === "ask") return $("lab-ask").selectedOptions[0]?.textContent || "";
+    return $("lab-template").selectedOptions[0]?.textContent || "";
+  };
+
+  const render = () => {
+    const picked = kind !== null;
+    $("lab-step1").classList.toggle("done", state !== "kind");
+    $("lab-step1-body").hidden = state !== "kind";
+    $("lab-step1-sum").hidden = state === "kind";
+    $("lab-step1-sum-text").textContent = picked ? KIND_NAMES[kind] : "";
+    kindButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.labKind === kind)));
+
+    const showResult = state === "result" || state === "error";
+    $("lab-step2").classList.toggle("locked", state === "kind");
+    $("lab-step2").classList.toggle("done", showResult);
+    $("lab-step2-body").hidden = state !== "form";
+    $("lab-step2-sum").hidden = !showResult;
+    $("lab-step2-sum-text").textContent = picked ? summary() : "";
+    offerForm.hidden = kind === "ask" || !picked;
+    askForm.hidden = kind !== "ask";
+
+    $("lab-step3").classList.toggle("locked", !showResult);
+    $("lab-step3-hint").hidden = showResult;
+    $("lab-step3-body").hidden = !showResult;
+    $("lab-err-box").hidden = state !== "error";
+    $("lab-err-actions").hidden = state !== "error";
+    $("lab-result").hidden = state !== "result";
+    $("lab-asks").hidden = !(kind === "ask" && askCount > 0 && $("lab-unavailable").hidden);
+  };
+
+  const setState = (next, focusTarget) => {
+    state = next;
+    if (next !== "result") watching = null;
+    render();
+    if (focusTarget) focusTarget.focus();
+  };
+
+  const unavailable = (text) => {
+    $("lab-unavailable-text").textContent = text;
+    $("lab-unavailable").hidden = false;
+    ["lab-step1", "lab-step2", "lab-step3", "lab-asks"].forEach((id) => { $(id).hidden = true; });
+  };
+
+  // ── Details ─────────────────────────────────────────────────────────
+
+  const today = () => new Date().toISOString().slice(0, 10);
+  const addYears = (n) => {
+    const d = new Date();
+    d.setFullYear(d.getFullYear() + n);
+    d.setDate(d.getDate() - 1);
+    return d.toISOString().slice(0, 10);
+  };
+
+  const fillIdentities = (select, selected) => {
+    select.replaceChildren(...options.identities.map((i) => el("option", {
+      value: i.address, textContent: `${i.name}@ (${i.address})`, selected: i.address === selected
+    })));
+  };
+
+  const renderTemplate = () => {
+    const t = options.templates.find((x) => x.id === $("lab-template").value);
+    if (!t) return;
+    fillIdentities($("lab-issuer"), t.defaultIssuer.address);
+    $("lab-issue").value = today();
+    $("lab-expiry").value = addYears(t.validYears);
+    $("lab-fields").replaceChildren(...t.fields.map((f) => el("div", { className: "field" },
+      el("label", { htmlFor: `lab-f-${f.ref}`, textContent: f.label }),
+      el("input", { id: `lab-f-${f.ref}`, className: "input", value: f.value }),
+      el("span", { className: "key", textContent: f.key }))));
+    $("lab-fields").querySelectorAll("input").forEach((input, index) => { input.dataset.ref = t.fields[index].ref; });
+    $("lab-make-offer").textContent = t.kind === "pass" ? "Make pass" : "Make credential";
+  };
+
+  const renderAsk = () => {
+    const a = options.asks.find((x) => x.id === $("lab-ask").value);
+    if (!a) return;
+    fillIdentities($("lab-signer"), a.defaultSigner);
+    $("lab-variant").value = `${a.ask.requestType} ${a.ask.dataType}`;
+  };
+
+  const fillTemplates = () => {
+    const list = options.templates.filter((t) => t.kind === kind);
+    $("lab-template").replaceChildren(...list.map((t) => el("option", { value: t.id, textContent: t.title })));
+    renderTemplate();
+  };
+
+  const resetCase = () => {
+    const first = view.querySelector('input[name="lab-case"]');
+    if (first) first.checked = true;
+  };
+
+  // ── Examples ────────────────────────────────────────────────────────
+
+  const applyExample = (example) => {
+    if (kind === "ask") {
+      askForm.reset();
+      renderAsk();
+    } else {
+      $("lab-template").selectedIndex = 0;
+      renderTemplate();
+      resetCase();
+    }
+    Object.entries(example.set || {}).forEach(([key, value]) => {
+      if (key.startsWith("radio:")) {
+        const radio = view.querySelector(`input[name="${key.slice(6)}"][value="${value}"]`);
+        if (radio) { radio.checked = true; fire(radio); }
+        if (value !== "none") openMore(radio);
+        return;
+      }
+      const field = $(key);
+      if (!field) return;
+      field.value = value;
+      fire(field);
+      openMore(field);
+    });
+  };
+
+  const openMore = (node) => {
+    const more = node?.closest(".more");
+    if (!more || !more.hidden) return;
+    document.querySelector(`.reveal[aria-controls="${more.id}"]`)?.click();
+  };
+
+  const buildExamples = () => {
+    const row = $("lab-examples");
+    const list = examples[kind] || [];
+    row.replaceChildren();
+    row.hidden = list.length === 0;
+    if (list.length === 0) return;
+    row.append(el("span", { className: "lbl", textContent: "Start from an example" }));
+    list.forEach((example) => {
+      const button = el("button", { type: "button", className: "ex", textContent: example.name });
+      button.setAttribute("aria-pressed", "false");
+      button.addEventListener("click", () => {
+        applyExample(example);
+        row.querySelectorAll(".ex").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+      });
+      row.append(button);
+    });
+  };
+
+  // ── Steps ───────────────────────────────────────────────────────────
+
+  const pickKind = (id) => {
+    kind = id;
+    storage.set("qr-creator.lab-kind", id);
+    if (id !== "ask") fillTemplates();
+    buildExamples();
+    setState("form");
+    const first = view.querySelector("#lab-examples .ex") || (id === "ask" ? $("lab-ask") : $("lab-template"));
+    first?.focus();
+  };
+
+  kindButtons.forEach((b) => b.addEventListener("click", () => pickKind(b.dataset.labKind)));
+
+  view.addEventListener("click", (event) => {
+    const target = event.target.closest("[data-lab-goto]");
+    if (!target) return;
+    if (target.dataset.labGoto === "kind") setState("kind", kindButtons.find((b) => b.dataset.labKind === kind) || kindButtons[0]);
+    if (target.dataset.labGoto === "form") setState("form", (kind === "ask" ? askForm : offerForm).querySelector("[type=submit]"));
+  });
+
+  const showError = (message, again) => {
+    $("lab-error").textContent = message;
+    retry = again;
+    setState("error", $("lab-retry"));
+  };
+  $("lab-retry").addEventListener("click", () => { if (retry) retry(); });
+
+  // ── Result ──────────────────────────────────────────────────────────
+
+  const showResult = (m, extra) => {
+    current = m;
+    $("lab-qr-image").src = `lab/out/${m.id}/qr.png?${Date.now()}`;
+    $("lab-deeplink").value = m.deeplink;
+    $("lab-meta").textContent = `${m.id} · ${m.deeplinkChars} characters`;
+    $("lab-extra").textContent = extra;
+    $("lab-check-status").textContent = "";
+    $("lab-check-status").className = "status";
+    $("lab-check-notes").replaceChildren();
+    $("lab-again").hidden = m.type !== "offer";
+    $("lab-response-panel").hidden = true;
+    setState("result", $("lab-copy"));
+  };
+
+  $("lab-copy").addEventListener("click", () => {
+    const label = $("lab-copy").querySelector("span");
+    const show = (text) => { label.textContent = text; setTimeout(() => { label.textContent = "Copy deeplink"; }, 2000); };
+    if (!navigator.clipboard) { $("lab-deeplink").select(); show("Select and copy"); return; }
+    navigator.clipboard.writeText($("lab-deeplink").value).then(() => show("Copied"), () => { $("lab-deeplink").select(); show("Copy failed"); });
+  });
+
+  $("lab-check").addEventListener("click", async () => {
+    if (!current) return;
+    const status = $("lab-check-status");
+    $("lab-check").disabled = true;
+    status.className = "status";
+    status.textContent = "Checking…";
+    try {
+      const r = await post("api/check", { id: current.id });
+      status.className = `status ${r.asExpected ? "ok" : "bad"}`;
+      status.textContent = `${r.pass ? "Pass" : `Fail: ${r.reasons.join(", ")}`} (expected ${r.expected.pass ? "pass" : `fail: ${r.expected.reason}`})`;
+      $("lab-check-notes").replaceChildren(...r.notes.map((n) => el("li", { textContent: n })));
+    } catch (error) {
+      status.className = "status bad";
+      status.textContent = error.message;
+    } finally {
+      $("lab-check").disabled = false;
+    }
+  });
+
+  // Full-screen QR
+  let focusReturn = null;
+  const openFocus = () => {
+    if (!current) return;
+    focusReturn = document.activeElement;
+    $("lab-focus-img").src = `lab/out/${current.id}/qr.png`;
+    $("lab-focus-title").textContent = `${current.id} · ${current.deeplinkChars} characters`;
+    $("lab-focus").hidden = false;
+    $("lab-focus-close").focus();
+  };
+  const closeFocus = () => {
+    if ($("lab-focus").hidden) return;
+    $("lab-focus").hidden = true;
+    focusReturn?.focus();
+  };
+  $("lab-qr-open").addEventListener("click", openFocus);
+  $("lab-full").addEventListener("click", openFocus);
+  $("lab-focus-close").addEventListener("click", closeFocus);
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeFocus(); });
+
+  // ── Credentials and passes ─────────────────────────────────────────
+
+  const offerBody = () => {
+    const values = {};
+    $("lab-fields").querySelectorAll("input").forEach((input) => { values[input.dataset.ref] = input.value; });
+    return {
+      template: $("lab-template").value,
+      issuer: $("lab-issuer").value,
+      recipient: $("lab-recipient").value.trim(),
+      issueDate: $("lab-issue").value,
+      expiryDate: $("lab-expiry").value,
+      values,
+      badCase: view.querySelector('input[name="lab-case"]:checked')?.value || "none"
+    };
+  };
+
+  const makeOffer = async (body) => {
+    const status = $("lab-offer-status");
+    status.textContent = "Signing with the daemon…";
+    $("lab-make-offer").disabled = true;
+    try {
+      const m = await post("api/offer", body);
+      status.textContent = "";
+      lastOfferBody = body;
+      showResult(m, `For ${m.recipient}. Hosted data: ${m.dataUrl}`);
+    } catch (error) {
+      status.textContent = "";
+      showError(error.message, () => makeOffer(body));
+    } finally {
+      $("lab-make-offer").disabled = false;
+    }
+  };
+  let lastOfferBody = null;
+
+  offerForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const body = offerBody();
+    if (!body.recipient) {
+      $("lab-offer-status").textContent = "Enter the recipient.";
+      $("lab-recipient").focus();
+      return;
+    }
+    makeOffer(body);
+  });
+
+  $("lab-recipient").addEventListener("input", () => storage.set("qr-creator.lab-recipient", $("lab-recipient").value.trim()));
+
+  $("lab-again").addEventListener("click", () => {
+    if (!lastOfferBody) return;
+    makeOffer({ ...lastOfferBody, recipient: $("lab-recipient").value.trim() });
+  });
+
+  // ── Share requests ──────────────────────────────────────────────────
+
+  const ASK_STATES = { waiting: "Waiting", checking: "Checking", received: "Received" };
+
+  const loadAsks = async () => {
+    const list = await get("api/asks").catch(() => []);
+    askCount = Array.isArray(list) ? list.length : 0;
+    render();
+    if (askCount === 0) return;
+    $("lab-ask-list").replaceChildren(...list.map((m) => {
+      const title = options.asks.find((a) => a.id === m.template)?.title ?? m.template;
+      const time = new Date(m.createdAt * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const button = el("button", { type: "button" },
+        el("span", { textContent: `${title} · ${time}` }),
+        el("span", { className: "st", textContent: m.responseState ? ASK_STATES[m.responseState] : "No response address" }));
+      button.dataset.id = m.id;
+      button.setAttribute("aria-current", String(current?.id === m.id));
+      button.addEventListener("click", () => openAsk(m));
+      return button;
+    }));
+  };
+
+  const watchResponse = async (m) => {
+    const me = m.id;
+    watching = me;
+    const panel = $("lab-response");
+    for (;;) {
+      const s = await get(`api/response/${m.id}`).catch(() => null);
+      if (watching !== me) return;
+      if (s && typeof window.renderResponse === "function") panel.replaceChildren(window.renderResponse(s));
+      if (s && s.state === "received") { loadAsks(); return; }
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+  };
+
+  const openAsk = (m) => {
+    if (kind !== "ask") { kind = "ask"; buildExamples(); }
+    if (m.template && $("lab-ask").querySelector(`option[value="${m.template}"]`)) $("lab-ask").value = m.template;
+    const accepts = m.walletAccepts ? "Today's wallet accepts this request." : "Today's wallet refuses this request: it accepts only Credential with full data.";
+    const reply = m.response === "none" || !m.response
+      ? "No response address: the wallet signs and sends nothing."
+      : `Response by ${m.response === "post" ? "POST" : "redirect"} to ${m.responseUrl}`;
+    showResult(m, `${accepts} ${reply}`);
+    $("lab-ask-list").querySelectorAll("button").forEach((b) => b.setAttribute("aria-current", String(b.dataset.id === m.id)));
+    if (m.response && m.response !== "none") {
+      $("lab-response-panel").hidden = false;
+      $("lab-response").replaceChildren();
+      watchResponse(m);
+    }
+  };
+
+  const makeAsk = async () => {
+    const status = $("lab-ask-status");
+    const [requestType, dataType] = $("lab-variant").value.split(" ");
+    const body = { template: $("lab-ask").value, signer: $("lab-signer").value, requestType, dataType, response: $("lab-response").value };
+    status.textContent = "Signing with the daemon…";
+    $("lab-make-ask").disabled = true;
+    try {
+      const m = await post("api/ask", body);
+      status.textContent = "";
+      await loadAsks();
+      openAsk(m);
+    } catch (error) {
+      status.textContent = "";
+      showError(error.message, () => askForm.requestSubmit());
+    } finally {
+      $("lab-make-ask").disabled = false;
+    }
+  };
+
+  askForm.addEventListener("submit", (event) => { event.preventDefault(); makeAsk(); });
+  $("lab-ask").addEventListener("change", renderAsk);
+  $("lab-template").addEventListener("change", renderTemplate);
+
+  // ── Start ───────────────────────────────────────────────────────────
+
+  const load = async () => {
+    if (window.self !== window.top) {
+      unavailable("The credential lab does not run inside a frame. Open this page in its own browser tab.");
+      return;
+    }
+    try {
+      options = await get("api/options");
+    } catch (error) {
+      unavailable(error.status === 403
+        ? `The credential lab answers only on the computer that runs it. Open http://127.0.0.1:${window.location.port || "80"}/ there. (${error.message})`
+        : `The credential lab could not start: ${error.message}`);
+      return;
+    }
+    $("lab-cases").replaceChildren(...options.badCases.map((c, index) => el("label", {},
+      el("input", { type: "radio", name: "lab-case", value: c.id, checked: index === 0 }),
+      c.id === "none" ? "Good" : c.id[0].toUpperCase() + c.id.slice(1).replace(/-/g, " "))));
+    $("lab-ask").replaceChildren(...options.asks.map((a) => el("option", { value: a.id, textContent: a.title })));
+    renderAsk();
+    $("lab-recipient").value = storage.get("qr-creator.lab-recipient") || options.defaultRecipient || "";
+    $("lab-origin").textContent = `QR codes, hosted data and responses use ${options.publicOrigin}. A phone must reach this address.`;
+    await loadAsks();
+
+    const saved = storage.get("qr-creator.lab-kind");
+    if (saved && KIND_NAMES[saved]) {
+      kind = saved;
+      if (kind !== "ask") fillTemplates();
+      buildExamples();
+    }
+    // #lab/ask=<id> opens that share request.
+    const match = /^#lab\/ask=([a-z0-9-]+)$/.exec(window.location.hash);
+    const button = match && $("lab-ask-list").querySelector(`button[data-id="${match[1]}"]`);
+    if (button) button.click();
+    else render();
+  };
+
+  // shell.js calls this when the lab view opens. The lab loads on first use only.
+  window.labView = {
+    activate() {
+      loading ??= load();
+      return loading;
+    }
+  };
+  render();
+})();
