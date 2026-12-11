@@ -120,12 +120,13 @@ Open `http://127.0.0.1:8790`. Before you make an output for a device, read
 | Command | What it does |
 | --- | --- |
 | `pnpm start` | Server and page. Binds to `127.0.0.1:8790` (`HOST`, `PORT`). |
-| `pnpm make --template <id> [--recipient <id>] [--issuer <id>] [--bad <case>] [--set KEY=value]` | Makes one credential or pass without the page. |
-| `pnpm make --ask <id> [--signer <id>] [--request-type CREDENTIAL\|ATTESTATION] [--data-type FULL_DATA\|PARTIAL_DATA] [--response post\|redirect\|none]` | Makes one data request. `--response` picks the response address (default `post`). |
-| `pnpm make --all [--recipient <id>] [--issuer <id>] [--signer <id>] [--response post\|redirect\|none]` | Every template, every bad case, every request in its three variants. |
-| `pnpm respond --id <request id> [--as <id>] [--offer <offer id>] [--tamper signature\|request]` | Plays the wallet without a phone: builds a share response with the wallet's own code and sends it to the request's response address (see "Share responses"). The daemon wallet must hold the answering ID. |
+| `pnpm make --template <id> [--recipient <id>] [--issuer <id>] [--title <text>] [--bad <case>] [--set KEY=value]` | Makes one credential or pass without the page. `--title` sets the title leaf (`ATTESTATION_NAME`). |
+| `pnpm make --credential <template> [--title <text>] [--issuer <id>\|any] [--fields KEY,KEY,...] [--signer <id>] [--request-type ...] [--data-type ...] [--response ...]` | Makes one share request for a credential, found by its title and its issuer (see "Partial share requests"). |
+| `pnpm make --ask <id> [the options of --credential]` | Makes one preset data request. The options override the preset. `--response` picks the response address (default `post`). |
+| `pnpm make --all [--recipient <id>] [--issuer <id>] [--signer <id>] [--response post\|redirect\|none]` | Every template, every bad case, every request in its four variants, and the two refused variants. |
+| `pnpm respond --id <request id> [--as <id>] [--offer <offer id>] [--wallet <path>] [--responder wallet\|lab] [--tamper signature\|request\|extra-field\|missing-field]` | Plays the wallet without a phone: builds a share response with the wallet's own code and sends it to the request's response address (see "Share responses"). The daemon wallet must hold the answering ID. |
 | `pnpm check [--id <output id>]` | Proves each output (see below). Exit code 1 if any output is not as expected. |
-| `pnpm compat` | Reads every output with the wallet's installed library versions, runs the wallet's own validator files on it, and reports accept or reject per output. Exit code 1 on any difference, unexpected verdict or error. |
+| `pnpm compat [--wallet <path>] [--expect today\|partial]` | Reads every output with the wallet's installed library versions, runs the wallet's own validator files on it, and reports accept or reject per output. Exit code 1 on any difference, unexpected verdict or error. |
 | `pnpm pins` | Reports when a pinned Verus library commit is behind the remote head. |
 | `pnpm test` | Offline unit tests (no daemon). |
 
@@ -164,6 +165,7 @@ expiry date, card colour, logo text and logo image, then the template fields.
 | `gym-membership` | credential | `test1@` | name, club, membership number, tier, home branch, photo |
 | `student-card` | credential | `test2@` | name, institution, student number, course, year, date of birth, photo |
 | `rail-card` | credential | `test3@` | name, railcard type, railcard number, date of birth |
+| `proof-of-personhood` | credential | `verification@` | name, date of birth, over 18, real human; title "Proof of personhood" |
 | `humanpass` | pass | `verification@` | real human, over 18, over 21 |
 | `gym-pass` | pass | `test1@` | club, access tier, valid for |
 | `student-pass` | pass | `test2@` | institution, valid for |
@@ -186,21 +188,51 @@ add one).
 | `prove-18` | `humanpass` | `IDENTITY_OVER18` | `IDENTITY_OVER18` |
 | `first-last-name` | `uk-passport` (any credential with names) | `IDENTITY_FIRSTNAME`, `IDENTITY_LASTNAME` | the same two |
 | `whole-driving-licence` | `uk-driving-licence` | `IDENTITY_DRIVINGLICENCE_IDNUMBER` | first name, last name, licence date of birth, licence number |
+| `personhood-name` | `proof-of-personhood`, signed by the required issuer | `ATTESTATION_NAME` = "Proof of personhood" | `ATTESTATION_NAME`, first name, last name |
 
 Every key is a leaf of the credential that answers the request; a unit test and
 `pnpm check` prove it for every request and variant. Today's wallet matches a
 credential on the first search key only.
 
-Each request comes in three variants. The page labels them the same way.
+Each request comes in four variants, plus two that every wallet refuses. The page
+labels them the same way.
 
-| Variant | Today's wallet |
-| --- | --- |
-| `CREDENTIAL` + `FULL_DATA` (default) | **accepts** |
-| `ATTESTATION` + `FULL_DATA` | refuses: "Only credential user data requests are supported on mobile." |
-| `ATTESTATION` + `PARTIAL_DATA` | refuses (same message) |
+| Variant | Today's wallet | Wallet with partial sharing |
+| --- | --- | --- |
+| `CREDENTIAL` + `FULL_DATA` (default) | **accepts** | **accepts** |
+| `ATTESTATION` + `FULL_DATA` | refuses: "Only credential user data requests are supported on mobile." | **accepts** |
+| `ATTESTATION` + `PARTIAL_DATA` | refuses (same message) | **accepts** |
+| `CREDENTIAL` + `PARTIAL_DATA` | refuses | **accepts** |
+| `CLAIM` + `FULL_DATA`, `ATTESTATION` + `COLLECTION` | refuses | refuses |
 
 `pnpm compat` runs the wallet's own validator files on each request and prints
-the verdict. Each manifest records `walletAccepts`.
+the verdict. Each manifest records `walletAccepts` (today's wallet) and
+`walletAcceptsPartial`. `pnpm compat --wallet <checkout> --expect partial` runs
+the validators of a wallet checkout with partial sharing.
+
+### Partial share requests
+
+This follows the partial sharing contract v1.3 (wallet and lab). On the page, the
+Details step of a share request picks the credential, its **Title** and the
+issuer (**Signed by**). **Share** is the whole credential or **Selected fields**;
+the field list is the template's signed leaves with their key names. On the
+command line, `--credential`, `--title`, `--issuer` and `--fields` do the same.
+
+- The title is the search: `ATTESTATION_NAME` = the title, as UTF-8 text. With no
+  title the search is `ATTESTATION_TYPE` = `credential/<template>`.
+- The issuer goes in the request's `signer`; `any` (or empty) sets none.
+- `--fields` (or ticked fields) gives `PARTIAL_DATA` with those `requestedKeys`.
+- The new requests put an empty Authentication detail before the UserDataRequest,
+  as Monkins's spec does. The old presets do not.
+
+A partial answer passes when: the issuer signature covers the root; the root built
+from **all** stored hashes equals the signed root; each shared field's
+SHA-256(value + salt) is in the hash list at its own index; the shared keys equal
+the requested keys (an extra or a missing field fails and names it); the issuer is
+the requested one; a shared title equals the searched title. "Issued to the
+signer" is checked only when the request asks for the recipient field; else it
+shows "not checked" and does not fail the answer. A field that was not shared
+(for example the expiry date) is listed as a note.
 
 Known gap (read from wallet source, not run on a device): the wallet validator
 requires each search value to be a binary `Buffer`, but the wallet's matcher
@@ -269,6 +301,11 @@ library versions. Three steps differ from the phone:
 - `fetch` sends it instead of axios or the phone's browser.
 
 `--tamper signature` flips a signature byte; `--tamper request` signs a response that names another request.
+
+`--wallet <path>` loads the wallet code from that checkout (default `WALLET_DIR`). For a partial request, the
+wallet's own share code builds the answer when it supports the request. Else, or with `--responder lab`, the lab's
+reference responder builds the partial answer (contract v1.3), and the wallet's encryption and signing still run.
+`--tamper extra-field` adds a field that was not asked for; `--tamper missing-field` drops one (lab responder only).
 
 ## What `check` proves
 
