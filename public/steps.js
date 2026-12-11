@@ -32,7 +32,7 @@
   const summaryText = () => {
     const field = panelFor(kind)?.querySelector("[data-summary]");
     const value = field && "value" in field ? field.value.replace(/\s+/g, " ").trim() : "";
-    return value || "Ready";
+    return value;
   };
 
   // ── Render ─────────────────────────────────────────────────────────
@@ -156,6 +156,13 @@
       button.setAttribute("aria-expanded", String(open));
       more.hidden = !open;
     });
+  });
+
+  // A switch that is on by default inside More options must be visible.
+  document.querySelectorAll(".more").forEach((more) => {
+    if (more.querySelector(".switch input[type=checkbox]:checked")) {
+      document.querySelector(`.reveal[aria-controls="${more.id}"]`)?.click();
+    }
   });
 
   const openMoreFor = (element) => {

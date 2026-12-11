@@ -330,5 +330,6 @@ pre.code {
 }
 
 /* A field switched on by its checkbox shows its input only when the box is on. */
-.field:has(> .check input[type="checkbox"]:not(:checked)) > :not(.check) { display: none; }
+.field.switch:has(> .check input[type="checkbox"]:not(:checked)) > :not(.check) { display: none; }
+[data-kind-result] { display: grid; gap: var(--s4); }
 .tag { font-weight: 400; color: var(--muted); margin-left: var(--s1); }

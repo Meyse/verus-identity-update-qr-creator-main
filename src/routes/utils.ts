@@ -31,6 +31,22 @@ export class ValidationError extends Error {
 }
 
 /**
+ * JSON view of a library object for display and logs.
+ * The library cannot express some valid objects as JSON (for example a URL
+ * reference with a data hash). Then return the hex of the object instead of
+ * failing the request.
+ */
+export function toDisplayJson(value: { toJson(): unknown; toBuffer?(): Buffer }): Record<string, unknown> {
+  try {
+    return value.toJson() as Record<string, unknown>;
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    const hex = typeof value.toBuffer === "function" ? value.toBuffer().toString("hex") : undefined;
+    return { jsonUnavailable: reason, ...(hex ? { hex } : {}) };
+  }
+}
+
+/**
  * Parse an address string and return a CompactAddressObject.
  * - If the string ends with "@", it's a fully qualified name (TYPE_FQN)
  * - Otherwise, it's an i-address (TYPE_I_ADDRESS)

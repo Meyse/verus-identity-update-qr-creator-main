@@ -35,6 +35,7 @@ import {
   getRpcConfig,
   SYSTEM_ID_TESTNET,
   SYSTEM_ID_MAINNET,
+  toDisplayJson,
 } from "../utils";
 
 const {
@@ -328,7 +329,7 @@ export async function signAttestationPacket(req: Request, res: Response): Promis
 
     const details = new DataPacketRequestDetails(detailsParams as any);
     applyUserControlledFlags(details, flags);
-    console.log("Constructed DataPacketRequestDetails for attestation tab:", details.toJson());
+    console.log("Constructed DataPacketRequestDetails for attestation tab:", toDisplayJson(details));
 
     const messageHex = details.toBuffer().toString("hex");
 
@@ -461,7 +462,7 @@ export async function generateAttestationQr(req: Request, res: Response): Promis
     const resultok = await verusId.verifyGenericRequest(back);
 
     if (!resultok) {
-      console.log("Attestation QR verification failed:", JSON.stringify(reqToSign.toJson(), null, 2), JSON.stringify(back.toJson(), null, 2));
+      console.log("Attestation QR verification failed:", JSON.stringify(toDisplayJson(reqToSign), null, 2), JSON.stringify(toDisplayJson(back), null, 2));
       throw new Error("Failed to verify the generated GenericRequest signature.");
     }
 
@@ -472,7 +473,7 @@ export async function generateAttestationQr(req: Request, res: Response): Promis
     });
 
     const checkResult = primitives.GenericRequest.fromWalletDeeplinkUri(deeplink);
-    const parsedRequest = checkResult.toJson() as Record<string, unknown>;
+    const parsedRequest = toDisplayJson(checkResult);
 
     // Patch flags in display
     if (Array.isArray(parsedRequest.details) && parsedRequest.details.length > 0) {

@@ -25,7 +25,7 @@
         <textarea id="update-redirects" class="area" name="redirects" rows="2">[]</textarea>
         <span class="help">JSON array: [{"type":"1","uri":"https://…"}]. Type 1 = redirect, 2 = POST.</span>
       </div>
-      <div class="field">
+      <div class="field switch">
         <label class="check"><input id="update-enable-content-multimap" type="checkbox" checked />Set content multimap</label>
         <label for="update-content-multimap" class="visually-hidden">Content multimap JSON</label>
         <textarea id="update-content-multimap" class="area" rows="8" disabled>{
@@ -44,18 +44,18 @@
 }</textarea>
         <span class="help">Replaces contentmultimap in the identity changes.</span>
       </div>
-      <div class="field">
+      <div class="field switch">
         <label class="check"><input id="update-enable-primary-addresses" type="checkbox" />Set primary addresses</label>
         <label for="update-primary-addresses" class="visually-hidden">Primary addresses</label>
         <textarea id="update-primary-addresses" class="area" rows="2" placeholder='["RAddr1","RAddr2"]' disabled></textarea>
         <span class="help">JSON array or comma-separated R-addresses.</span>
       </div>
-      <div class="field">
+      <div class="field switch">
         <label class="check"><input id="update-enable-revocation-authority" type="checkbox" />Set revocation authority</label>
         <label for="update-revocation-authority" class="visually-hidden">Revocation authority</label>
         <input id="update-revocation-authority" class="input mono" type="text" placeholder="i-address" disabled />
       </div>
-      <div class="field">
+      <div class="field switch">
         <label class="check"><input id="update-enable-recovery-authority" type="checkbox" />Set recovery authority</label>
         <label for="update-recovery-authority" class="visually-hidden">Recovery authority</label>
         <input id="update-recovery-authority" class="input mono" type="text" placeholder="i-address" disabled />
