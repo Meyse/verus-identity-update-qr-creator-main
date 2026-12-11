@@ -6,7 +6,14 @@
  * daemon RPC client is replaced, with signdata results recorded on VRSCTEST.
  */
 const http = require("http");
-const { JSDOM } = require("jsdom");
+const { JSDOM, ResourceLoader } = require("jsdom");
+
+// The in-process server cannot load the lab (an ES module) under Jest; its page skips lab files.
+class SkipLabFiles extends ResourceLoader {
+  fetch(url, options) {
+    return new URL(url).pathname.startsWith("/lab/") ? null : super.fetch(url, options);
+  }
+}
 
 const SIGNER = "i5f5njYtso65186mo5WHMkRme9YG6hrZE2";
 const ZADDR = "zs1qrtc883vft6fa7ytafqtmrm67hvh3lwtdt0y0ysakz03fnmysy2g5m9zp2yahydup7vru7nn9qh";
@@ -84,7 +91,7 @@ beforeAll(async () => {
   dom = new JSDOM(html, {
     url: base,
     runScripts: "dangerously",
-    resources: "usable",
+    resources: new SkipLabFiles(),
     pretendToBeVisual: true,
     beforeParse(window) {
       window.fetch = (input, init) => fetch(new URL(String(input), window.document.baseURI), init);
@@ -167,3 +174,134 @@ test("user data request carries the encrypt-to z-address", async () => {
   expect(request.hasEncryptResponseToAddress()).toBe(true);
   expect(request.encryptResponseToAddress.toAddressString()).toBe(ZADDR);
 }, 30000);
+
+// ── Credential lab ───────────────────────────────────────────────────
+// The lab is an ES module, which Jest cannot load. So these cases start the real
+// server (src/server.ts with tsx) as a child process. Its lab talks to a fake
+// VRSCTEST daemon here, which answers with the recorded signdata results.
+// The requests API (/api/*) still goes to the in-process server above.
+describe("credential lab", () => {
+  const fs = require("fs");
+  const os = require("os");
+  const path = require("path");
+  const { spawn } = require("child_process");
+  const fixtures = require("./fixtures/rpc-signdata.json");
+  const labExamples = require("../public/lab-examples.js");
+  const RECIPIENT = "iQjVunnXvHswZhmNnqT4ucbRmvDkr5hBAg";
+
+  let daemon;
+  let child;
+  let labBase;
+  let labDom;
+  let tmp;
+
+  const freePort = () => new Promise((resolve) => {
+    const s = http.createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => resolve(port)); });
+  });
+
+  const identity = (address, name) => ({
+    identity: { identityaddress: address, name }, fullyqualifiedname: `${name}.VRSCTEST@`, cansignfor: true, status: "active"
+  });
+
+  function fakeDaemon(req, res) {
+    let body = "";
+    req.on("data", (c) => { body += c; });
+    req.on("end", () => {
+      const { method, params = [] } = JSON.parse(body);
+      const results = {
+        getinfo: () => ({ chainid: "iJhCezBExJHvtyH3fGhNnt2NhU4Ztkf2yq" }),
+        listidentities: () => [identity(SIGNER, "alice")],
+        getidentity: () => identity(/^i[1-9A-HJ-NP-Za-km-z]{33}$/.test(params[0]) ? params[0] : SIGNER, "test"),
+        z_listaddresses: () => [ZADDR],
+        signdata: () => (params[0] && params[0].createmmr ? fixtures.mmr : { signature: fixtures.messagehex.signature })
+      };
+      const result = results[method] ? results[method]() : undefined;
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(result === undefined ? { result: null, error: { message: `unexpected ${method}` } } : { result, error: null }));
+    });
+  }
+
+  beforeAll(async () => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "qr-lab-test-"));
+    daemon = http.createServer(fakeDaemon);
+    await new Promise((resolve) => daemon.listen(0, "127.0.0.1", resolve));
+    const conf = path.join(tmp, "vrsctest.conf");
+    fs.writeFileSync(conf, `rpcuser=test\nrpcpassword=test\nrpcport=${daemon.address().port}\n`);
+    const port = await freePort();
+    labBase = `http://127.0.0.1:${port}/`;
+    const tsx = path.resolve(__dirname, "..", "node_modules", ".bin", "tsx");
+    const env = { ...process.env, UI_PORT: String(port), VRSCTEST_CONF: conf, CREDENTIAL_LAB_OUT_DIR: path.join(tmp, "out") };
+    delete env.PUBLIC_ORIGIN;
+    delete env.PORT;
+    child = spawn(tsx, ["src/server.ts"], { cwd: path.resolve(__dirname, ".."), env, stdio: ["ignore", "pipe", "pipe"] });
+    let log = "";
+    child.stdout.on("data", (c) => { log += c; });
+    child.stderr.on("data", (c) => { log += c; });
+    await until(() => /running at/.test(log), `server start: ${log}`, 20000);
+
+    const html = await (await fetch(labBase)).text();
+    labDom = new JSDOM(html, {
+      url: `${labBase}#lab`,
+      runScripts: "dangerously",
+      resources: "usable",
+      pretendToBeVisual: true,
+      beforeParse(window) {
+        // Lab routes go to the child server; the requests API to the in-process one (mocked RPC).
+        window.fetch = (input, init) => {
+          const url = new URL(String(input), window.document.baseURI);
+          const target = url.pathname.startsWith("/api/") ? new URL(url.pathname + url.search, base) : url;
+          return fetch(target, init);
+        };
+        window.HTMLElement.prototype.scrollIntoView = () => {};
+        window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+      }
+    });
+    await new Promise((resolve) => labDom.window.addEventListener("load", resolve));
+    const doc = labDom.window.document;
+    await until(() => doc.querySelectorAll("#lab-ask option").length > 0, "lab options", 20000);
+  }, 40000);
+
+  afterAll(async () => {
+    if (labDom) labDom.window.close();
+    if (child) child.kill();
+    if (daemon) await new Promise((resolve) => daemon.close(resolve));
+    if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
+  const labCases = Object.entries(labExamples).flatMap(([kind, list]) =>
+    list.map((example, index) => [kind, index, example.name])
+  );
+
+  test.each(labCases)("lab %s example %i (%s) gives a deeplink", async (kind, index) => {
+    const doc = labDom.window.document;
+    expect(doc.getElementById("view-lab").hidden).toBe(false);
+    if (doc.getElementById("lab-step1-body").hidden) doc.querySelector('#lab-step1-sum [data-lab-goto="kind"]').click();
+    doc.querySelector(`[data-lab-kind="${kind}"]`).click();
+    const buttons = doc.querySelectorAll("#lab-examples .ex");
+    expect(buttons.length).toBe(labExamples[kind].length);
+    buttons[index].click();
+    if (kind !== "ask") doc.getElementById("lab-recipient").value = RECIPIENT;
+
+    const result = doc.getElementById("lab-result");
+    const errorBox = doc.getElementById("lab-err-box");
+    doc.getElementById(kind === "ask" ? "lab-ask-form" : "lab-offer-form").requestSubmit();
+    await until(() => (!result.hidden && doc.getElementById("lab-deeplink").value) || !errorBox.hidden, `lab ${kind} result`, 20000);
+
+    expect(errorBox.hidden ? "" : doc.getElementById("lab-error").textContent).toBe("");
+    expect(doc.getElementById("lab-deeplink").value).toMatch(/^verus:\/\/1\//);
+    expect(doc.getElementById("lab-step3-body").hidden).toBe(false);
+    doc.getElementById("lab-deeplink").value = "";
+  }, 30000);
+
+  test("the lab keeps its guards on the shared server", async () => {
+    const offer = (headers) => fetch(new URL("lab/api/offer", labBase), {
+      method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify({ template: "humanpass", recipient: RECIPIENT })
+    });
+    expect((await offer({ Origin: "https://evil.example" })).status).toBe(403);
+    expect((await offer({ "Sec-Fetch-Site": "cross-site" })).status).toBe(403);
+    // The lab's own management page is not served; the phone routes are open.
+    expect((await fetch(new URL("lab/", labBase))).status).toBe(404);
+    const hosted = fs.readdirSync(path.join(tmp, "out")).find((d) => fs.existsSync(path.join(tmp, "out", d, "data.hex")));
+    expect((await fetch(new URL(`data/${hosted}`, labBase))).status).toBe(200);
+  });
+});

@@ -4,7 +4,8 @@ import { fileURLToPath } from "node:url";
 
 export const VRSCTEST_SYSTEM_ID = "iJhCezBExJHvtyH3fGhNnt2NhU4Ztkf2yq";
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const OUT_DIR = path.join(ROOT, "out");
+/** Where outputs (manifests, QR codes, hosted data, responses) go. Tests set CREDENTIAL_LAB_OUT_DIR to a temporary folder. */
+export const OUT_DIR = process.env.CREDENTIAL_LAB_OUT_DIR?.trim() || path.join(ROOT, "out");
 
 export const HOST = process.env.HOST?.trim() || "127.0.0.1";
 export const PORT = Number(process.env.PORT || 8790);
