@@ -38,9 +38,6 @@ RPC_USER: "your-rpc-user",
 RPC_PASSWORD: "your-rpc-password",
 ```
 
-The "Credential lab" link at the top of the page opens `http://127.0.0.1:8790`. To change it, set the
-`CREDENTIAL_LAB_URL` environment variable, or add a `CREDENTIAL_LAB_URL` key to `config.js`.
-
 ## Usage
 
 Build and start the web server:
@@ -49,7 +46,9 @@ Build and start the web server:
 pnpm ui
 ```
 
-This will start the server (default port 3000). Open your browser to `http://localhost:3000` to access the UI.
+This will start the server (default port 3000; `UI_PORT` changes it). Open `http://127.0.0.1:3000` to
+access the UI. The switch at the top of the page has two views: **Requests** and **Credential lab**
+(see below). The theme control next to it chooses System, Light or Dark; the page keeps the choice.
 
 ### Request kinds
 
@@ -94,16 +93,29 @@ This uses the settings in `config.js` to generate a QR code in the terminal.
 
 ## Credential lab
 
-`credential-lab/` is a separate test tool in the same pnpm workspace. It makes signed test
-credentials, passes and data (share) requests for the Valu Wallet credential flows, as QR codes and
-deeplinks, and it checks each output. It signs on VRSCTEST only, through the local daemon; it reads
-the RPC settings from the daemon's `VRSCTEST.conf` (`VRSCTEST_CONF` sets another path).
+The credential lab makes signed test credentials, passes and data (share) requests for the Valu
+Wallet credential flows, as QR codes and deeplinks, checks each output, and shows the wallet's share
+response when it arrives. It signs on VRSCTEST only, through the local daemon; it reads the RPC
+settings from the daemon's `VRSCTEST.conf` (`VRSCTEST_CONF` sets another path).
 
-Start it from the repository root:
+It runs inside the QR creator: `pnpm ui` serves it, and the **Credential lab** view on the same page
+uses it (`http://127.0.0.1:3000/#lab`). The server loads the lab's own code from `credential-lab/`
+(with `tsx`) and serves:
 
-```bash
-pnpm --filter credential-lab start   # http://127.0.0.1:8790 (HOST and PORT change it)
-```
+- `/lab/api/...` and `/lab/out/...` for the page. These answer only this computer: the caller must be
+  on the loopback, the `Host` header must name the loopback and this port, and a browser request must
+  come from this page's own origin. Open the page at `http://127.0.0.1:<port>` or
+  `http://localhost:<port>` to use the lab; from another address the view says why it is not available.
+  The view also does not run inside a frame.
+- `/data/<id>` and `/response/<id>` for the phone: the hosted credential data and the share response.
+  These are open.
+
+`PUBLIC_ORIGIN` sets the address in the QR codes (hosted data and response addresses). Without it, it
+is `http://127.0.0.1:<port>`. A phone must reach that address; see the phone table in
+[credential-lab/README.md](credential-lab/README.md) and use the QR creator's port instead of 8790.
+
+`pnpm --filter credential-lab start` still starts the lab alone (port 8790) for lab development; the
+page does not need it.
 
 See [credential-lab/README.md](credential-lab/README.md) for the commands (`make`, `check`, `compat`,
 `respond`, `pins`) and how it works with the wallet.
