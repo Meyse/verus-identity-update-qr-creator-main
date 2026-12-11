@@ -443,6 +443,11 @@
       $("lab-ask-credential").value = credential;
       renderAskCredential();
       $("lab-ask-title").value = m.searchTitle ?? "";
+      // An issuer this daemon cannot sign for (a request made on the command line) still has to stay selected.
+      const issuerSelect = $("lab-ask-issuer");
+      if (m.requiredIssuer && !issuerSelect.querySelector(`option[value="${m.requiredIssuer}"]`)) {
+        issuerSelect.append(el("option", { value: m.requiredIssuer, textContent: m.requiredIssuer }));
+      }
       restore("lab-ask-issuer", m.requiredIssuer ?? "");
       const partial = m.dataType === "PARTIAL_DATA";
       view.querySelector(`input[name="lab-ask-share"][value="${partial ? "fields" : "whole"}"]`).checked = true;
@@ -454,7 +459,8 @@
     restore("lab-response", m.response || "none");
     restore("lab-request-type", m.requestType);
     const verdict = (yes) => (yes ? "accepts" : "refuses");
-    const accepts = `Today's wallet ${verdict(m.walletAccepts)}. The wallet with partial sharing ${verdict(m.walletAcceptsPartial ?? m.walletAccepts)}.`;
+    // Requests made before partial sharing record only today's wallet.
+    const accepts = `Today's wallet ${verdict(m.walletAccepts)}.${m.walletAcceptsPartial === undefined ? "" : ` The wallet with partial sharing ${verdict(m.walletAcceptsPartial)}.`}`;
     const reply = m.response === "none" || !m.response
       ? "No response address: the wallet signs and sends nothing."
       : `Response by ${m.response === "post" ? "POST" : "redirect"} to ${m.responseUrl}`;

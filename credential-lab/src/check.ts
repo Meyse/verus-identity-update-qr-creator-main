@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { PNG } from "pngjs";
 import {
   AuthenticationRequestOrdinalVDXFObject, CrossChainDataRefKey, DataPacketRequestOrdinalVDXFObject, GenericRequest,
-  RecipientConstraint, ResponseURI, UserDataRequestOrdinalVDXFObject, VdxfUniValue,
+  RecipientConstraint, ResponseURI, UserDataRequestDetails, UserDataRequestOrdinalVDXFObject, VdxfUniValue,
 } from "verus-typescript-primitives";
 import { readStoredResponse } from "./response-store.js";
 import { askKeyProblems } from "./asks.js";
@@ -213,7 +213,11 @@ export async function checkManifest(m: Manifest): Promise<CheckResult> {
     const spec = askSpecOf(m);
     const signedSearch = d.data.searchDataKey.map((e) => { const k = Object.keys(e)[0]; const v = Buffer.from(e[k]); return { key: k, ...(v.length ? { value: v.toString("utf8") } : {}) }; });
     if (JSON.stringify(signedSearch) !== JSON.stringify(spec.search) || JSON.stringify(requested) !== JSON.stringify(spec.requested)
-      || (d.data.hasSigner() ? d.data.signer?.toIAddress() : undefined) !== spec.issuer) reasons.push("ask-differs-from-manifest");
+      || (d.data.hasSigner() ? d.data.signer?.toIAddress() : undefined) !== spec.issuer
+      || (m.requestType && !d.data.requestType.eq((UserDataRequestDetails as any)[m.requestType]))
+      || (m.dataType && !d.data.dataType.eq((UserDataRequestDetails as any)[m.dataType]))
+      || (m.userDataRequestID && d.data.requestID?.toIAddress() !== m.userDataRequestID)
+      || (m.auth !== undefined && m.auth !== (others.length === 1))) reasons.push("ask-differs-from-manifest");
     const paired = pairedCredentialKeys(m);
     const want = `${spec.credential}${spec.title ? ` titled "${spec.title}"` : ""}${spec.issuer ? ` signed by ${spec.issuer}` : ""}`;
     const problems = paired ? askKeyProblems(spec.credential, search, requested, paired) : [`no saved ${want} to pair with`];

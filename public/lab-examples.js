@@ -24,7 +24,7 @@
         },
         fields: ["ATTESTATION_NAME", "IDENTITY_FIRSTNAME", "IDENTITY_LASTNAME"]
       },
-      { name: "Prove you are 18+", set: { "lab-ask-credential": "humanpass", "lab-request-type": "CREDENTIAL", "lab-response": "post" } },
+      { name: "Whole HumanPass", set: { "lab-ask-credential": "humanpass", "lab-request-type": "CREDENTIAL", "lab-response": "post" } },
       { name: "UK passport, by redirect", set: { "lab-ask-credential": "uk-passport", "lab-request-type": "CREDENTIAL", "lab-response": "redirect" } },
       { name: "Whole driving licence as Attestation", set: { "lab-ask-credential": "uk-driving-licence", "lab-request-type": "ATTESTATION" } }
     ]

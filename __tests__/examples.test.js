@@ -302,7 +302,7 @@ describe("credential lab", () => {
       extra: "Today's wallet refuses. The wallet with partial sharing accepts.",
       step2: "Proof of personhood: 3 fields"
     },
-    "Prove you are 18+": { id: "humanpass-credential-full-", extra: "Response by POST" },
+    "Whole HumanPass": { id: "humanpass-credential-full-", extra: "Response by POST" },
     "UK passport, by redirect": { id: "uk-passport-credential-full-", extra: "Response by redirect" },
     "Whole driving licence as Attestation": { id: "uk-driving-licence-attestation-full-", extra: "Today's wallet refuses" }
   };

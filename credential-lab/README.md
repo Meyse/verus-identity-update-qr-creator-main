@@ -227,7 +227,10 @@ command line, `--credential`, `--title`, `--issuer` and `--fields` do the same.
 
 A partial answer passes when: the issuer signature covers the root; the root built
 from **all** stored hashes equals the signed root; each shared field's
-SHA-256(value + salt) is in the hash list at its own index; the shared keys equal
+SHA-256(value + salt) is in the hash list, in the signed order; the answer holds
+one credential and nothing else; the root and the hash list carry only their object
+data, and a leaf only its object data and salt (a flat leaf may keep its label and
+mimetype); the shared keys equal
 the requested keys (an extra or a missing field fails and names it); the issuer is
 the requested one; a shared title equals the searched title. "Issued to the
 signer" is checked only when the request asks for the recipient field; else it
@@ -304,7 +307,8 @@ library versions. Three steps differ from the phone:
 
 `--wallet <path>` loads the wallet code from that checkout (default `WALLET_DIR`). For a partial request, the
 wallet's own share code builds the answer when it supports the request. Else, or with `--responder lab`, the lab's
-reference responder builds the partial answer (contract v1.3), and the wallet's encryption and signing still run.
+reference responder builds the partial answer (contract v1.3; it refuses a credential with a missing, short or
+shared salt), and the wallet's encryption and signing still run.
 `--tamper extra-field` adds a field that was not asked for; `--tamper missing-field` drops one (lab responder only).
 
 ## What `check` proves

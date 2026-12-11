@@ -1,5 +1,5 @@
 /**
- * Partial answers (PARTIAL_DATA), checked the way the partial sharing contract v1.2 section 4 says. The credential is
+ * Partial answers (PARTIAL_DATA), checked the way the partial sharing contract v1.3 sections 3 and 4 say. The credential is
  * a real one, signed on VRSCTEST by verification@ and saved from `pnpm make --template proof-of-personhood`
  * (tests/fixtures/proof-of-personhood.hex, 17 leaves, issued to iQFjCvAounDn37KZxFoZNLkETcts2JU3Lc). Only the
  * daemon's verdict on the issuer signature is faked; the hash list, root, key and search checks run for real.
@@ -9,7 +9,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   BigNumber, CompactIAddressObject, DataDescriptor, DataResponseDetails, DataResponseOrdinalVDXFObject, EHashTypes,
-  GenericRequest, GenericResponse, UserDataRequestOrdinalVDXFObject, VerifiableSignatureData,
+  GenericRequest, GenericResponse, MMRDescriptorKey, SignatureDataKey, UserDataRequestOrdinalVDXFObject, VdxfUniValue, VerifiableSignatureData,
 } from "verus-typescript-primitives";
 import { decodePacket, packetOf, partialMmr, RECIPIENT_KEY } from "../src/attestation.js";
 import { attestationProblems } from "../src/check.js";
@@ -46,12 +46,12 @@ function nameRequest(opts: { issuer?: string; requested?: string[]; title?: stri
 }
 
 /** The wallet's answer: one DataResponse with the given packet, bound to the request, signed by the holder. */
-function answer(request: GenericRequest, packet: Buffer, detailRequestID?: CompactIAddressObject): Buffer {
+function answer(request: GenericRequest, packet: Buffer, detailRequestID?: CompactIAddressObject, copies = 1): Buffer {
   const detail = request.details.find((d) => d instanceof UserDataRequestOrdinalVDXFObject) as UserDataRequestOrdinalVDXFObject;
   const data = new DataDescriptor(); data.fromBuffer(packet);
   const r = new GenericResponse();
   r.setIsTestnet();
-  r.details = [new DataResponseOrdinalVDXFObject({ data: new DataResponseDetails({ requestID: detailRequestID ?? detail.data.requestID, data } as any) })];
+  r.details = Array.from({ length: copies }, () => new DataResponseOrdinalVDXFObject({ data: new DataResponseDetails({ requestID: detailRequestID ?? detail.data.requestID, data } as any) }));
   r.signature = new VerifiableSignatureData({ systemID: compact(VRSCTEST_SYSTEM_ID), identityID: compact(HOLDER) } as any);
   r.setSigned();
   r.requestID = request.requestID; r.requestHash = request.getRawDataSha256(); r.requestHashType = new BigNumber(EHashTypes.HASH_SHA256);
@@ -77,7 +77,8 @@ const daemon: ResponseDaemon = {
   decrypt: async () => { throw new Error("not encrypted in this test"); },
   checkCredential: async (packet, mode) => {
     const reasons: string[] = []; const notes: string[] = [];
-    const decoded = decodePacket(packet);
+    let decoded;
+    try { decoded = decodePacket(packet); } catch (e) { return { reasons: ["attestation-unparseable"], notes: [(e as Error).message], hashProblems: [], issuer: null, leaves: null }; }
     const hashProblems = attestationProblems(decoded, mode, reasons, notes);
     return { reasons, notes, hashProblems, issuer: decoded.signature.identityID, leaves: decoded.leaves, signedFields: 17 };
   },
@@ -86,7 +87,7 @@ const daemon: ResponseDaemon = {
 const verify = (bytes: Buffer, m: Manifest) => verifyResponse(bytes, m, "post", daemon);
 const notPassed = (checks: Check[]) => checks.filter((c) => c.pass !== true).map((c) => `${c.name}: ${c.pass === null ? "not checked" : "fail"}${c.detail ? ` (${c.detail})` : ""}`);
 
-describe("partial answer, checked per contract v1.2 section 4", () => {
+describe("partial answer, checked per contract v1.3 section 4", () => {
   it("passes the answer the contract describes: only the requested leaves, the full hash list, the issuer signature", async () => {
     const { request, manifest } = nameRequest();
     const r = await verify(answer(request, sharing([TITLE, FIRST, LAST])), manifest);
@@ -164,5 +165,46 @@ describe("partial answer, checked per contract v1.2 section 4", () => {
     expect(ok.allPass).toBe(true);
     // The title was searched but not shared: a note says it cannot be confirmed.
     expect(ok.credentials[0].notes).toContain('The request searches Title = "Proof of personhood", but the answer does not share that field, so this tool cannot confirm it.');
+  });
+
+  it("fails an answer with two DataResponses (contract section 3: one credential and nothing else)", async () => {
+    const { request, manifest } = nameRequest();
+    const r = await verify(answer(request, sharing([TITLE, FIRST, LAST]), undefined, 2), manifest);
+    expect(notPassed(r.checks)).toContain("Shares one credential and nothing else: fail (the details hold 2 DataResponses and 0 other details)");
+    expect(r.allPass).toBe(false);
+  });
+
+  it("fails a packet that carries a second MMR next to the shared one", async () => {
+    const { request, manifest } = nameRequest();
+    const { mmr, signature } = decodePacket(PACKET);
+    const part = partialMmr(mmr, (k) => [TITLE, FIRST, LAST].includes(k));
+    const uni = new VdxfUniValue({ values: [{ [MMRDescriptorKey.vdxfid]: part }, { [SignatureDataKey.vdxfid]: signature }, { [MMRDescriptorKey.vdxfid]: mmr }] as any });
+    const packet = DataDescriptor.fromJson({ version: 1, objectdata: uni.toBuffer().toString("hex") } as any).toBuffer();
+    const r = await verify(answer(request, packet), manifest);
+    expect(notPassed(r.credentials[0].checks).find((x) => x.startsWith("Readable credential"))).toBeDefined();
+    expect(r.allPass).toBe(false);
+  });
+
+  it("fails a root that carries a label (v1.3: the root is object data only)", async () => {
+    const { request, manifest } = nameRequest();
+    const r = await verify(answer(request, sharing([TITLE, FIRST, LAST], (m) => { m.mmrRoot = new DataDescriptor({ version: m.mmrRoot.version, objectdata: Buffer.from(m.mmrRoot.objectdata), label: "Date of birth 1990-01-01" } as any); })), manifest);
+    expect(notPassed(r.credentials[0].checks)).toContain("Shared fields are in the signed hash list, and the list gives the signed root: fail (the MMR root carries more than its object data)");
+  });
+
+  it("fails shared leaves out of their signed order", async () => {
+    const { request, manifest } = nameRequest();
+    const r = await verify(answer(request, sharing([TITLE, FIRST, LAST], (m) => { m.dataDescriptors.reverse(); })), manifest);
+    expect(notPassed(r.credentials[0].checks).find((x) => x.startsWith("Shared fields"))).toMatch(/out of the signed order/);
+  });
+});
+
+describe("the lab's reference responder (partialMmr)", () => {
+  it("refuses a credential whose hidden leaf has a short, missing or shared salt", () => {
+    const short = decodePacket(PACKET).mmr; short.dataDescriptors[5].salt = Buffer.alloc(8, 1);
+    expect(() => partialMmr(short, (k) => k === FIRST)).toThrow("leaf 5 has a salt under 16 bytes");
+    const none = decodePacket(PACKET).mmr; none.dataDescriptors[6].salt = Buffer.alloc(0);
+    expect(() => partialMmr(none, (k) => k === FIRST)).toThrow("leaf 6 has no salt");
+    const shared = decodePacket(PACKET).mmr; shared.dataDescriptors[7].salt = Buffer.from(shared.dataDescriptors[2].salt);
+    expect(() => partialMmr(shared, (k) => k === FIRST)).toThrow("leaf 7 has the same salt as leaf 2");
   });
 });

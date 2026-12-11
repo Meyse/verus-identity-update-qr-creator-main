@@ -69,6 +69,8 @@ export type Manifest = {
   requestType?: RequestType; dataType?: DataType; walletAccepts?: boolean; walletAcceptsPartial?: boolean;
   /** Requests only: what the request asks (credential template, title, issuer, search entries, requested keys) and a short label. */
   credential?: string; searchTitle?: string; requiredIssuer?: string; search?: SearchEntry[]; requestedKeys?: string[]; label?: string;
+  /** Requests only: true when an empty Authentication detail comes before the UserDataRequest. Absent in older manifests. */
+  auth?: boolean;
   /** Requests only: where the wallet sends its response, the address, and what binds a response to this request. */
   response?: ResponseMode; responseUrl?: string; requestID?: string; requestHash?: string; userDataRequestID?: string; encryptTo?: string;
 };
@@ -163,7 +165,7 @@ export async function makeAsk(input: AskInput) {
     createdAt: Math.floor(Date.now() / 1000), requestType, dataType,
     walletAccepts: walletAccepts(spec), walletAcceptsPartial: partialWalletAccepts(spec),
     credential: spec.credential, ...(spec.title ? { searchTitle: spec.title } : {}), ...(issuer ? { requiredIssuer: issuer } : {}),
-    search: spec.search, requestedKeys: spec.requested, label: askLabel(spec),
+    search: spec.search, requestedKeys: spec.requested, label: askLabel(spec), auth: !!spec.auth,
     response, ...(response === "none" ? {} : { responseUrl }), requestID: request.requestID!.toIAddress(), requestHash: request.getRawDataSha256().toString("hex"),
     userDataRequestID: detail.data.requestID?.toIAddress(), encryptTo,
   });

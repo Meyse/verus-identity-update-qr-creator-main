@@ -227,7 +227,9 @@ export async function verifyResponse(bytes: Buffer, m: Manifest, via: "post" | "
   const credentials: SharedCredential[] = [];
   if (details) {
     const answers = details.filter((d) => d instanceof DataResponseOrdinalVDXFObject) as DataResponseOrdinalVDXFObject[];
+    // Contract section 3: one DataResponse with one credential, and nothing else in the details.
     if (!answers.length) checks.push({ name: "Shares a credential", pass: false, detail: `the details hold no DataResponse (${details.length} details)` });
+    else if (answers.length > 1 || details.length > 1) checks.push({ name: "Shares one credential and nothing else", pass: false, detail: `the details hold ${answers.length} DataResponses and ${details.length - answers.length} other details` });
     const ask = detail?.data as UserDataRequestDetails | undefined;
     const wantDetailId = ask?.requestID?.toIAddress();
     const partial = ask?.dataType?.eq(UserDataRequestDetails.PARTIAL_DATA) ?? false;
