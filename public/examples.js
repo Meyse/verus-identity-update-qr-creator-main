@@ -1,11 +1,11 @@
 // Examples for the "Start from an example" row, per request kind.
 // Values come from the old field reference. Each example starts from the form defaults.
 // set: element id -> string (value) or boolean (checkbox); "radio:<name>" -> value.
+// "@wallet-zaddr" means the first z-address of the daemon's wallet.
 // click: buttons to press after the values are set (for example, Generate request ID).
 (function (root) {
   const REDIRECTS_BOTH = '[{"type":"1","uri":"https://www.verus.io"},{"type":"2","uri":"https://api.example.com/callback"}]';
-  // A VRSCTEST z-address. Replace it with your own to read the response.
-  const ZADDR = "zs1qrtc883vft6fa7ytafqtmrm67hvh3lwtdt0y0ysakz03fnmysy2g5m9zp2yahydup7vru7nn9qh";
+  const ZADDR = "@wallet-zaddr";
   const MMR_MULTIMAP = JSON.stringify({
     iP2cgAhoWvJr28BhJiTQPD7KBqAXbJNYeW: {
       data: {
@@ -36,7 +36,7 @@
     "app-encryption": [
       { name: "Default key", click: ["app-encryption-request-id-generate"] },
       { name: "Next key (number 1)", set: { "app-encryption-derivation-number": "1" }, click: ["app-encryption-request-id-generate"] },
-      { name: "Also return the ESK", set: { "app-encryption-return-esk": true }, click: ["app-encryption-request-id-generate"] }
+      { name: "Also return the ESK", set: { "app-encryption-return-esk": true, "app-encryption-zaddress": ZADDR, "app-encryption-redirects": '[{"type":"2","uri":"https://example.com/callback"}]' }, click: ["app-encryption-request-id-generate"] }
     ],
     "data-packet": [
       { name: "For the user's signature", set: { "data-packet-signable-objects": '[{"version": 1, "label": "example", "objectdata": "0011223344aabbcc"}]', "data-packet-flag-for-users-signature": true } },

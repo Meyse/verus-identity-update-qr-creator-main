@@ -110,19 +110,31 @@ const cases = Object.entries(examples).flatMap(([kind, list]) =>
   list.map((example, index) => [kind, index, example.name])
 );
 
+// Open a kind and apply an example through the visible controls.
+async function openExample(doc, kind, index) {
+  if (doc.getElementById("step1-body").hidden) doc.querySelector('#step1-sum [data-goto="kind"]').click();
+  expect(doc.getElementById("step1-body").hidden).toBe(false);
+  doc.querySelector(`.kind[data-kind="${kind}"]`).click();
+  expect(doc.getElementById("step2-body").hidden).toBe(false);
+  const row = doc.querySelector(`[data-examples="${kind}"]`);
+  const buttons = row.querySelectorAll(".ex");
+  expect(buttons.length).toBe(examples[kind].length);
+  buttons[index].click();
+  await wait(0);
+  await until(() => !row.hasAttribute("aria-busy"), "example applied");
+  await wait(50);
+}
+
 test.each(cases)("%s example %i (%s) gives a deeplink", async (kind, index) => {
   const doc = dom.window.document;
   const p = PREFIX[kind];
-  doc.querySelector(`.kind[data-kind="${kind}"]`).click();
-  const buttons = doc.querySelectorAll(`[data-examples="${kind}"] .ex`);
-  expect(buttons.length).toBe(examples[kind].length);
-  buttons[index].click();
-  await wait(50);
+  await openExample(doc, kind, index);
 
   if (kind === "create-attestation") {
     await until(() => doc.getElementById("ca-z-address").value, "z-address list");
     doc.getElementById("ca-create-attestation-btn").click();
     await until(() => doc.getElementById("ca-download-url").value, "attestation download URL");
+    doc.getElementById("ca-datahash").value = "";
     doc.getElementById("ca-fetch-hash-btn").click();
     await until(() => doc.getElementById("ca-datahash").value, "data hash");
   }
@@ -136,14 +148,15 @@ test.each(cases)("%s example %i (%s) gives a deeplink", async (kind, index) => {
 
   expect(error.hidden ? "" : error.textContent).toBe("");
   expect(doc.getElementById(`${p}-deeplink`).value).toMatch(/^verus:\/\/1\//);
+  // The QR step is open and shows this kind's result.
+  expect(doc.getElementById("step3-body").hidden).toBe(false);
+  expect(doc.querySelector(`[data-kind-result="${kind}"]`).hidden).toBe(false);
 }, 30000);
 
 test("user data request carries the encrypt-to z-address", async () => {
   const { primitives } = require("verusid-ts-client");
   const doc = dom.window.document;
-  doc.querySelector('.kind[data-kind="user-data"]').click();
-  doc.querySelector('[data-examples="user-data"] .ex').click();
-  await wait(50);
+  await openExample(doc, "user-data", 0);
   expect(doc.getElementById("user-data-zaddress").value).toBe(ZADDR);
   const result = doc.getElementById("user-data-result");
   result.hidden = true;

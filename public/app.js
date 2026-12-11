@@ -1304,9 +1304,7 @@
         if (addresses.length === 0) {
           zAddressSelect.innerHTML = '<option value="">No z-addresses available</option>';
         } else {
-          zAddressSelect.innerHTML = addresses.map(
-            (addr) => `<option value="${addr}">${addr}</option>`
-          ).join("");
+          zAddressSelect.replaceChildren(...addresses.map((addr) => new Option(addr, addr)));
         }
       } catch (err) {
         zAddressSelect.innerHTML = '<option value="">Error loading addresses</option>';
@@ -1959,9 +1957,7 @@
         if (addresses.length === 0) {
           zAddressSelect.innerHTML = '<option value="">No z-addresses available</option>';
         } else {
-          zAddressSelect.innerHTML = addresses.map(
-            (addr) => `<option value="${addr}">${addr}</option>`
-          ).join("");
+          zAddressSelect.replaceChildren(...addresses.map((addr) => new Option(addr, addr)));
         }
       } catch (err) {
         zAddressSelect.innerHTML = '<option value="">Error loading addresses</option>';

@@ -18,8 +18,19 @@
 
   const storage = {
     get(key) { try { return window.localStorage.getItem(key); } catch { return null; } },
-    set(key, value) { try { window.localStorage.setItem(key, value); } catch { /* not available */ } }
+    set(key, value) { try { window.localStorage.setItem(key, value); } catch { /* not available */ } },
+    remove(key) { try { window.localStorage.removeItem(key); } catch { /* not available */ } }
   };
+
+  // <base href> (BASE_PATH) would resolve "#icon" against another URL. Point icons at this page.
+  const pageUrl = window.location.href.split("#")[0];
+  document.querySelectorAll('use[href^="#"]').forEach((use) => {
+    use.setAttribute("href", pageUrl + use.getAttribute("href"));
+  });
+
+  // The submission in progress: its kind and what the result must show.
+  // A result or error that arrives after the user left that form is ignored.
+  let pending = null;
 
   const kindName = (id) => {
     const button = kindButtons.find((b) => b.dataset.kind === id);
@@ -77,6 +88,7 @@
   };
 
   const pickKind = (id) => {
+    pending = null;
     kind = id;
     storage.set("qr-creator.kind", id);
     setState("form");
@@ -101,6 +113,7 @@
     const target = event.target.closest("[data-goto]");
     if (!target) return;
     const goto = target.dataset.goto;
+    if (goto === "kind") pending = null;
     if (goto === "kind") setState("kind", kindButtons.find((b) => b.dataset.kind === kind) || kindButtons[0]);
     if (goto === "form") {
       setState("form");
@@ -113,25 +126,40 @@
 
   const signerLabel = () => $("signer-chip-text")?.textContent || "";
 
+  // Capture phase: runs before app.js handles the submit.
+  document.addEventListener("submit", (event) => {
+    const panel = event.target.closest("[data-kind-panel]");
+    if (!panel) return;
+    const id = panel.dataset.kindPanel;
+    const unsigned = id === "invoice" && $("invoice-signed") && !$("invoice-signed").checked;
+    pending = { id, signedText: unsigned ? "Not signed" : `Signed by ${signerLabel()}` };
+  }, true);
+
   resultBoxes.forEach((box) => {
     const id = box.dataset.kindResult;
     const result = box.querySelector(".result-wrap");
     const errorEl = box.querySelector("[data-err-box] [id$='-error']");
     const signedBy = box.querySelector("[data-signed-by]");
 
+    const retry = box.querySelector("[data-retry]");
+
     new MutationObserver(() => {
-      if (!result.hidden && kind === id) {
-        const unsigned = id === "invoice" && $("invoice-signed") && !$("invoice-signed").checked;
-        if (signedBy) signedBy.textContent = unsigned ? "Not signed" : `Signed by ${signerLabel()}`;
-        setState("result", box.querySelector("[data-copy-deeplink]"));
-      }
+      if (result.hidden || kind !== id || pending?.id !== id) return;
+      if (signedBy) signedBy.textContent = pending.signedText;
+      pending = null;
+      setState("result", box.querySelector("[data-copy-deeplink]"));
     }).observe(result, { attributes: true, attributeFilter: ["hidden"] });
 
     new MutationObserver(() => {
-      if (!errorEl.hidden && kind === id) setState("error", box.querySelector("[data-retry]"));
+      if (errorEl.hidden || kind !== id) return;
+      // An error from a helper button (not a submission) has nothing to retry.
+      const fromSubmit = pending?.id === id;
+      pending = null;
+      retry.hidden = !fromSubmit;
+      setState("error", fromSubmit ? retry : box.querySelector("[data-err-actions] [data-goto]"));
     }).observe(errorEl, { attributes: true, attributeFilter: ["hidden"] });
 
-    box.querySelector("[data-retry]").addEventListener("click", () => {
+    retry.addEventListener("click", () => {
       const form = formFor(id);
       if (!form) return;
       setState("form");
@@ -139,10 +167,15 @@
     });
 
     const copy = box.querySelector("[data-copy-deeplink]");
+    const deeplink = box.querySelector("textarea.dl");
     copy.addEventListener("click", () => {
       const label = copy.querySelector("span");
-      label.textContent = "Copied";
-      setTimeout(() => { label.textContent = "Copy deeplink"; }, 1500);
+      const show = (text) => {
+        label.textContent = text;
+        setTimeout(() => { label.textContent = "Copy deeplink"; }, 2000);
+      };
+      if (!navigator.clipboard) { deeplink.select(); show("Select and copy"); return; }
+      navigator.clipboard.writeText(deeplink.value).then(() => show("Copied"), () => { deeplink.select(); show("Copy failed"); });
     });
   });
 
@@ -179,14 +212,29 @@
     el.dispatchEvent(new Event("change", { bubbles: true }));
   };
 
-  const applyExample = (id, example) => {
+  const walletZAddress = async () => {
+    try {
+      const response = await fetch("api/z-addresses");
+      const data = await response.json();
+      return Array.isArray(data.addresses) && data.addresses[0] ? data.addresses[0] : "";
+    } catch {
+      return "";
+    }
+  };
+
+  const applyExample = async (id, example) => {
     const form = formFor(id);
     if (!form) return;
+    const entries = Object.entries(example.set || {});
+    const zaddr = entries.some(([, value]) => value === "@wallet-zaddr") ? await walletZAddress() : "";
+    // Turn checkboxes off first, so app.js undoes what depends on them (for example URL mode).
+    form.querySelectorAll("input[type=checkbox]:checked").forEach((box) => { box.checked = false; fire(box); });
     form.reset();
     // Let app.js update the fields that depend on checkboxes and selects.
     form.querySelectorAll("input[type=checkbox], input[type=radio]:checked, select").forEach(fire);
 
-    Object.entries(example.set || {}).forEach(([key, value]) => {
+    entries.forEach(([key, rawValue]) => {
+      const value = rawValue === "@wallet-zaddr" ? zaddr : rawValue;
       if (key.startsWith("radio:")) {
         const radio = form.querySelector(`input[name="${key.slice(6)}"][value="${value}"]`);
         if (radio) { radio.checked = true; fire(radio); }
@@ -222,9 +270,14 @@
       button.className = "ex";
       button.textContent = example.name;
       button.setAttribute("aria-pressed", "false");
-      button.addEventListener("click", () => {
-        applyExample(id, example);
+      button.addEventListener("click", async () => {
         row.querySelectorAll(".ex").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+        row.setAttribute("aria-busy", "true");
+        try {
+          await applyExample(id, example);
+        } finally {
+          row.removeAttribute("aria-busy");
+        }
       });
       row.appendChild(button);
     });
@@ -256,6 +309,7 @@
     chipText.textContent = text || "Choose signing ID";
     chip.classList.toggle("empty", !text);
     if (value) storage.set("qr-creator.signer", value);
+    else storage.remove("qr-creator.signer");
   };
 
   select.addEventListener("change", () => { setTimeout(updateChip, 0); signer.open = false; });

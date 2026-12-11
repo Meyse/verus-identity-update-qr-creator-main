@@ -42,7 +42,11 @@ export function parseOptionalZAddress(value: unknown, fieldName: string): Saplin
     throw new ValidationError(`${fieldName} must be a valid z-address (starts with zs1).`);
   }
 
-  return SaplingPaymentAddress.fromAddressString(trimmed);
+  try {
+    return SaplingPaymentAddress.fromAddressString(trimmed);
+  } catch {
+    throw new ValidationError(`${fieldName} is not a valid z-address.`);
+  }
 }
 
 /**

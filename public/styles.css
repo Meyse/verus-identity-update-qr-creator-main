@@ -322,6 +322,10 @@ pre.code {
   .row { flex-wrap: wrap; }
   .row > .input, .row > select { flex: 1 1 100%; }
   .chip .mono { max-width: 160px; }
+  /* The chip can wrap to the left edge: anchor the popover to the top bar. */
+  .topbar { position: relative; }
+  .signer { position: static; }
+  .signer-pop { left: var(--s4); right: var(--s4); width: auto; top: calc(100% - var(--s2)); }
   .ref-head, .ref-body { padding-left: var(--s4); padding-right: var(--s4); }
 }
 

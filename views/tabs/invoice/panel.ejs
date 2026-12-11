@@ -42,7 +42,7 @@
     </button>
     <div class="more" id="invoice-more" hidden>
       <div class="checks">
-        <label class="check"><input id="invoice-is-testnet" type="checkbox" checked />Testnet</label>
+        <label class="check"><input id="invoice-is-testnet" type="checkbox" <%= typeof network === "undefined" || network === "Testnet" ? "checked" : "" %> />Testnet</label>
         <label class="check"><input id="invoice-accepts-conversion" type="checkbox" />Accepts conversion</label>
         <div id="invoice-slippage-group" class="sub" hidden>
           <div class="field">
