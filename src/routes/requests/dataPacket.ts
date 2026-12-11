@@ -24,6 +24,7 @@ import {
 import { primitives, VerusIdInterface } from "verusid-ts-client";
 import {
   ValidationError,
+  parseUint32,
   RedirectInput,
   requireString,
   parseJsonField,
@@ -123,8 +124,8 @@ function parseSignableObjects(value: unknown): DataDescriptor[] {
       // Ensure version is BN and flags are set properly
       const objWithVersion = {
         ...objAny,
-        version: objAny.version != null ? Number(objAny.version) : 1,
-        flags: objAny.flags != null ? Number(objAny.flags) : 0
+        version: parseUint32(objAny.version, "version", 1),
+        flags: parseUint32(objAny.flags, "flags", 0)
       };
       return DataDescriptor.fromJson(objWithVersion);
     } catch (error) {

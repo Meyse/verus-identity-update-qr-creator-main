@@ -24,6 +24,8 @@ for (const lib of LIBS) {
   console.log(`${lib.name} -> ${sha}`);
 }
 
+// Prepare every rewrite first, so a missing override leaves all files unchanged.
+const writes = [];
 for (const file of ["package.json", "credential-lab/package.json"]) {
   const p = path.join(root, file);
   const pkg = JSON.parse(fs.readFileSync(p, "utf8"));
@@ -32,7 +34,7 @@ for (const file of ["package.json", "credential-lab/package.json"]) {
       if (pkg[field]?.[name]) pkg[field][name] = spec;
     }
   }
-  fs.writeFileSync(p, JSON.stringify(pkg, null, 2) + "\n");
+  writes.push([p, JSON.stringify(pkg, null, 2) + "\n"]);
 }
 
 const wsPath = path.join(root, "pnpm-workspace.yaml");
@@ -43,6 +45,7 @@ for (const [name, spec] of Object.entries(pins)) {
   if (!line.test(ws)) throw new Error(`No override for ${name} in pnpm-workspace.yaml`);
   ws = ws.replace(line, `$1"${spec}"`);
 }
-fs.writeFileSync(wsPath, ws);
+writes.push([wsPath, ws]);
+for (const [p, text] of writes) fs.writeFileSync(p, text);
 
-execFileSync("pnpm", ["install"], { cwd: root, stdio: "inherit" });
+execFileSync("pnpm", ["install", "--no-frozen-lockfile"], { cwd: root, stdio: "inherit" });

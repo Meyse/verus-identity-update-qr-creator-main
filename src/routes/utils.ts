@@ -76,6 +76,18 @@ export function requireString(value: unknown, fieldName: string): string {
   return value.trim();
 }
 
+/** An unsigned 32-bit integer from a JSON number or a digits-only string. */
+export function parseUint32(value: unknown, fieldName: string, fallback: number): number {
+  if (value == null) return fallback;
+  const n = typeof value === "number" ? value
+    : typeof value === "string" && /^\d+$/.test(value.trim()) ? Number(value.trim())
+    : NaN;
+  if (!Number.isSafeInteger(n) || n < 0 || n > 0xffffffff) {
+    throw new ValidationError(`${fieldName} must be an unsigned 32-bit integer.`);
+  }
+  return n;
+}
+
 export function parseNumber(value: unknown, fieldName: string, fallback?: number): number {
   if (value == null || value === "") {
     if (fallback != null) return fallback;
