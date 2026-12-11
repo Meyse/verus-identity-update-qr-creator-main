@@ -1,125 +1,71 @@
-<section class="tab-panel" data-tab-panel="user-data" hidden>
-  <div class="split-layout">
-    <div class="split-inputs">
-      <form id="user-data-form">
-        <section class="card">
-          <h2>User Data Request</h2>
-          <p class="hint">Request user data from a VerusID.</p>
+<div class="kind-form" data-kind-panel="user-data" hidden>
+  <div class="examples" data-examples="user-data"></div>
+  <form id="user-data-form" class="kind-form" novalidate>
+    <fieldset>
+      <legend>Data type</legend>
+      <div class="seg">
+        <label><input type="radio" name="dataType" value="1" checked />Full data</label>
+        <label><input type="radio" name="dataType" value="2" />Partial data</label>
+        <label><input type="radio" name="dataType" value="3" />Collection</label>
+      </div>
+    </fieldset>
 
-          <fieldset>
-            <legend>Data Type <span class="tag required">required</span></legend>
-            <div class="radio-group">
-              <label class="radio-label">
-                <input type="radio" name="dataType" value="1" checked />
-                Full Data
-              </label>
-              <label class="radio-label">
-                <input type="radio" name="dataType" value="2" />
-                Partial Data
-              </label>
-              <label class="radio-label">
-                <input type="radio" name="dataType" value="3" />
-                Collection
-              </label>
-            </div>
-            <span class="help">Full Data returns complete object, Partial Data returns zk-proof of specified keys, Collection returns all matching objects.</span>
-          </fieldset>
+    <fieldset>
+      <legend>Request type</legend>
+      <div class="seg">
+        <label><input type="radio" name="requestType" value="1" checked />Attestation</label>
+        <label><input type="radio" name="requestType" value="2" />Claim</label>
+        <label><input type="radio" name="requestType" value="3" />Credential</label>
+      </div>
+    </fieldset>
 
-          <fieldset>
-            <legend>Request Type <span class="tag required">required</span></legend>
-            <div class="radio-group">
-              <label class="radio-label">
-                <input type="radio" name="requestType" value="1" checked />
-                Attestation
-              </label>
-              <label class="radio-label">
-                <input type="radio" name="requestType" value="2" />
-                Claim
-              </label>
-              <label class="radio-label">
-                <input type="radio" name="requestType" value="3" />
-                Credential
-              </label>
-            </div>
-            <span class="help">Type of data being requested.</span>
-          </fieldset>
-
-          <label>
-            Search Data Key <span class="tag required">required</span>
-            <input id="user-data-search-key" name="searchDataKey" type="text" placeholder="e.g. iEEjVkvM9Niz4u2WCr6QQzx1zpVSvDFub1" required />
-            <span class="help">i-address of the VDXF key to search for (e.g. vrsc::attestation.name).</span>
-          </label>
-
-          <label>
-            Search Data Value <span class="tag optional">optional</span>
-            <input id="user-data-search-value" name="searchDataValue" type="text" placeholder="e.g. Attestation Name (leave blank to match any value)" />
-            <span class="help">Value to match. Leave blank to search for any object with this key.</span>
-          </label>
-
-          <label>
-            Recipient Identity <span class="tag required">required</span>
-            <input id="user-data-recipient-identity" name="recipientIdentity" type="text" placeholder="e.g. user@" required />
-            <span class="help">The VerusID of the user whose data you are requesting. The wallet will verify the scanned user matches this identity.</span>
-          </label>
-
-          <label>
-            Signer <span class="tag optional">optional</span>
-            <input id="user-data-signer" name="signer" type="text" placeholder="e.g. attestations@" />
-            <span class="help">VerusID of the signer who signed the data you are requesting. Only data signed by this identity will be returned.</span>
-          </label>
-
-          <div id="user-data-requested-keys-group" hidden>
-            <label>
-              Requested Keys <span class="tag required">required for Partial Data</span>
-              <textarea id="user-data-requested-keys" name="requestedKeys" rows="3" placeholder='["iAXYYrZaipc4DAmAKXUFYZxavsf6uBJqaj", "iJ4pq4DCymfbu8SAuXyNhasLeSHFNKPr23"]'></textarea>
-              <span class="help">JSON array of VDXF key i-addresses. Only these keys will be returned as full data; all others will be MMR hashes.</span>
-            </label>
-          </div>
-
-          <label>
-            Request ID <span class="tag optional">optional</span>
-            <div class="input-with-action">
-              <input id="user-data-request-id" name="requestId" type="text" placeholder="e.g. iJitWFN8PY37GrBVtF38HyftG8WohWipbL" />
-              <button id="user-data-request-id-generate" type="button">Generate</button>
-            </div>
-            <span class="help">Unique i-address for tracking this request.</span>
-          </label>
-
-          <label>
-            Redirects JSON <span class="tag required">required</span>
-            <textarea id="user-data-redirects" name="redirects" rows="4" placeholder='[{"type":2,"uri":"https://example.com/callback"}]'></textarea>
-            <span class="help">At least one redirect URI is required. The wallet sends the user's data back to this URL. Type "1" = redirect, "2" = POST callback.</span>
-          </label>
-        </section>
-
-        <div class="actions">
-          <button id="user-data-submit-button" type="submit">Generate QR</button>
-          <span id="user-data-status" class="status" aria-live="polite"></span>
-        </div>
-        <div id="user-data-error" class="error" hidden></div>
-      </form>
-
-      <section id="user-data-result" class="card" hidden>
-        <h2>Result</h2>
-        <div class="result-grid">
-          <div class="qr-wrapper">
-            <img id="user-data-qr-image" alt="QR Code" />
-          </div>
-          <div class="result-details">
-            <label>
-              Deeplink URI
-              <textarea id="user-data-deeplink" rows="6" readonly></textarea>
-            </label>
-            <button id="user-data-copy-button" type="button">Copy deeplink</button>
-          </div>
-        </div>
-        <label>
-          Parsed GenericRequest JSON
-          <pre id="user-data-parsed-json" style="background: #1e1e1e; color: #d4d4d4; padding: 1rem; border-radius: 4px; overflow: auto; max-height: 400px; font-size: 0.85em; font-weight: normal;"></pre>
-        </label>
-      </section>
+    <div class="field">
+      <label for="user-data-search-key">Search data key</label>
+      <input id="user-data-search-key" class="input mono" name="searchDataKey" type="text" placeholder="VDXF key i-address" required data-summary />
+    </div>
+    <div class="field">
+      <label for="user-data-search-value">Search data value <span class="opt">Optional</span></label>
+      <input id="user-data-search-value" class="input" name="searchDataValue" type="text" placeholder="Empty matches any value" />
+    </div>
+    <div class="field">
+      <label for="user-data-recipient-identity">Recipient identity</label>
+      <input id="user-data-recipient-identity" class="input mono" name="recipientIdentity" type="text" placeholder="name@ or i-address" required />
+    </div>
+    <div id="user-data-requested-keys-group" hidden>
+      <div class="field">
+        <label for="user-data-requested-keys">Requested keys</label>
+        <textarea id="user-data-requested-keys" class="area" name="requestedKeys" rows="2" placeholder='["iAXYYrZaipc4DAmAKXUFYZxavsf6uBJqaj"]'></textarea>
+        <span class="help">JSON array of VDXF key i-addresses.</span>
+      </div>
+    </div>
+    <div class="field">
+      <label for="user-data-redirects">Redirects JSON</label>
+      <textarea id="user-data-redirects" class="area" name="redirects" rows="2" placeholder='[{"type":2,"uri":"https://example.com/callback"}]'></textarea>
+      <span class="help">JSON array with at least one URI. The wallet sends the data there.</span>
     </div>
 
-    <%- include('./reference') %>
-  </div>
-</section>
+    <button class="reveal" type="button" aria-expanded="false" aria-controls="user-data-more" data-count="2">
+      <svg class="i"><use href="#i-down"/></svg>More options <span class="count">2</span>
+    </button>
+    <div class="more" id="user-data-more" hidden>
+      <p class="meta">Empty fields are left out.</p>
+      <div class="field">
+        <label for="user-data-signer">Signer</label>
+        <input id="user-data-signer" class="input mono" name="signer" type="text" placeholder="name@" />
+        <span class="help">Only data signed by this ID is returned.</span>
+      </div>
+      <div class="field">
+        <label for="user-data-request-id">Request ID</label>
+        <div class="row">
+          <input id="user-data-request-id" class="input mono" name="requestId" type="text" placeholder="i-address" />
+          <button id="user-data-request-id-generate" class="btn" type="button">Generate</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="btns">
+      <button id="user-data-submit-button" class="btn primary" type="submit">Generate QR</button>
+      <span id="user-data-status" class="status" aria-live="polite"></span>
+    </div>
+  </form>
+</div>

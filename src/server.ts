@@ -15,7 +15,8 @@ const {
   RPC_HOST,
   RPC_PORT,
   RPC_USER,
-  RPC_PASSWORD
+  RPC_PASSWORD,
+  CREDENTIAL_LAB_URL
 } = require("../config.js");
 
 const normalizeBasePath = (value?: string) => {
@@ -33,6 +34,12 @@ const normalizeBasePath = (value?: string) => {
 
 const defaultBasePath = normalizeBasePath(process.env.BASE_PATH);
 
+// The "Credential lab" link in the top bar. It opens the lab's own page.
+const credentialLabUrl = [process.env.CREDENTIAL_LAB_URL, CREDENTIAL_LAB_URL]
+  .find((value): value is string => typeof value === "string" && value.trim().length > 0)?.trim()
+  ?? "http://127.0.0.1:8790";
+const network = Number(RPC_PORT) === 18843 ? "Testnet" : "Mainnet";
+
 const app = express();
 app.set("view engine", "ejs");
 app.set("views", path.resolve(__dirname, "..", "views"));
@@ -47,7 +54,7 @@ app.get("/", (req, res) => {
     ? `${requestedBasePath || defaultBasePath}/`
     : "/";
 
-  res.render("index", { assetBaseHref });
+  res.render("index", { assetBaseHref, credentialLabUrl, network });
 });
 
 app.get("/api/identities", async (_req, res) => {

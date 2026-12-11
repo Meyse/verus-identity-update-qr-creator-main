@@ -2316,10 +2316,10 @@
         try {
           await navigator.clipboard.writeText(pastebinHexEl.value);
           copyPastebinHexBtn.textContent = "Copied!";
-          setTimeout(() => { copyPastebinHexBtn.textContent = "Copy Hex Data"; }, 2000);
+          setTimeout(() => { copyPastebinHexBtn.textContent = "Copy hex"; }, 2000);
         } catch (error) {
           copyPastebinHexBtn.textContent = "Copy failed";
-          setTimeout(() => { copyPastebinHexBtn.textContent = "Copy Hex Data"; }, 2000);
+          setTimeout(() => { copyPastebinHexBtn.textContent = "Copy hex"; }, 2000);
         }
       });
     }
@@ -2331,10 +2331,10 @@
         try {
           await navigator.clipboard.writeText(pastebinHashEl.value);
           copyPastebinHashBtn.textContent = "Copied!";
-          setTimeout(() => { copyPastebinHashBtn.textContent = "Copy Hash"; }, 2000);
+          setTimeout(() => { copyPastebinHashBtn.textContent = "Copy hash"; }, 2000);
         } catch (error) {
           copyPastebinHashBtn.textContent = "Copy failed";
-          setTimeout(() => { copyPastebinHashBtn.textContent = "Copy Hash"; }, 2000);
+          setTimeout(() => { copyPastebinHashBtn.textContent = "Copy hash"; }, 2000);
         }
       });
     }

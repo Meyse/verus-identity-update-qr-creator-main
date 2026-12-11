@@ -1,65 +1,151 @@
-<!doctype html>
+<%
+  const labUrl = typeof credentialLabUrl === "string" && credentialLabUrl ? credentialLabUrl : "http://127.0.0.1:8790";
+  const net = typeof network === "string" ? network : "Testnet";
+  const kinds = [
+    { id: "update", p: "update", copy: "update-copy-button", name: "Update Identity", desc: "Change fields on a VerusID.", json: false },
+    { id: "auth", p: "auth", copy: "auth-copy-button", name: "Authentication", desc: "Ask someone to sign in.", json: false },
+    { id: "invoice", p: "invoice", copy: "invoice-copy-button", name: "Invoice", desc: "Ask for a VerusPay payment.", json: false },
+    { id: "app-encryption", p: "app-encryption", copy: "app-encryption-copy-button", name: "App Encryption", desc: "Request an app encryption key.", json: true },
+    { id: "data-packet", p: "data-packet", copy: "data-packet-copy-button", name: "Data Packet", desc: "Send signed data.", json: true },
+    { id: "user-data", p: "user-data", copy: "user-data-copy-button", name: "User Data", desc: "Ask for a user's data.", json: true },
+    { id: "create-attestation", p: "ca", copy: "ca-copy-btn", name: "Create Attestation", desc: "Send a signed attestation to a user.", json: true }
+  ];
+%><!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Verus Request QR Creator</title>
+    <title>QR creator</title>
     <base href="<%= assetBaseHref %>" />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <main class="container">
-      <header class="page-header">
-        <h1>Verus Request QR Creator</h1>
-        <p class="subtitle">
-          Generate GenericRequest payloads for testnet. RPC credentials loaded from config.js.
-        </p>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 4h6M10 4v5.5L5 18a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-8.5V4"/><path d="M7.5 15h9"/></symbol>
+      <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></symbol>
+    </svg>
 
-        <section class="global-signing-id card">
-          <label>
-            Signing ID
-            <select id="global-signing-id-select">
+    <header class="topbar">
+      <h1 class="brand">QR creator</h1>
+      <span class="env<%= net === 'Mainnet' ? ' mainnet' : '' %>"><%= net %></span>
+      <span class="sp"></span>
+      <a class="navlink" href="<%= labUrl %>" target="_blank" rel="noopener"><svg class="i"><use href="#i-flask"/></svg>Credential lab</a>
+      <details class="signer" id="signer">
+        <summary class="chip empty" id="signer-chip" aria-label="Signing ID">
+          <svg class="i"><use href="#i-user"/></svg><span class="mono" id="signer-chip-text">Choose signing ID</span><svg class="i"><use href="#i-down"/></svg>
+        </summary>
+        <div class="signer-pop">
+          <div class="field">
+            <label for="global-signing-id-select">Signing ID</label>
+            <select id="global-signing-id-select" class="input">
               <option value="">Loading identities...</option>
             </select>
-            <input id="global-signing-id" type="text" placeholder="Or type an i-address manually" />
-            <span class="help">Select from wallet or type an i-address. Used by all tabs when signing.</span>
-          </label>
-        </section>
+          </div>
+          <div class="field">
+            <label for="global-signing-id">Or type an ID</label>
+            <input id="global-signing-id" class="input mono" type="text" placeholder="i-address or name@" autocomplete="off" spellcheck="false" />
+          </div>
+          <p class="meta">Signs every request kind.</p>
+        </div>
+      </details>
+    </header>
 
-        <nav class="tab-nav" role="tablist" aria-label="Request types">
-          <button class="tab-button" type="button" data-tab="update" aria-pressed="true">
-            Update Identity
-          </button>
-          <button class="tab-button" type="button" data-tab="auth" aria-pressed="false">
-            Authentication
-          </button>
-          <button class="tab-button" type="button" data-tab="invoice" aria-pressed="false">
-            Invoice
-          </button>
-          <button class="tab-button" type="button" data-tab="app-encryption" aria-pressed="false">
-            App Encryption
-          </button>
-          <button class="tab-button" type="button" data-tab="data-packet" aria-pressed="false">
-            Data Packet
-          </button>
-          <button class="tab-button" type="button" data-tab="user-data" aria-pressed="false">
-            User Data
-          </button>
-          <button class="tab-button" type="button" data-tab="create-attestation" aria-pressed="false">
-            Create Attestation
-          </button>
-        </nav>
-      </header>
+    <main class="steps">
+      <!-- Step 1 -->
+      <section class="step" id="step1">
+        <div class="step-h">
+          <span class="n"><svg class="i"><use href="#i-check"/></svg><span class="num">1</span></span>
+          <h2>Request kind</h2>
+          <div class="sum" id="step1-sum" hidden><b id="step1-sum-text"></b><button class="btn quiet sm" type="button" data-goto="kind">Change</button></div>
+        </div>
+        <div class="step-b" id="step1-body">
+          <div class="kinds" role="radiogroup" aria-label="Request kind">
+            <% kinds.forEach(function (k) { %>
+            <button class="kind" type="button" role="radio" aria-checked="false" data-kind="<%= k.id %>"><b><%= k.name %></b><span><%= k.desc %></span></button>
+            <% }) %>
+          </div>
+        </div>
+      </section>
 
-      <%- include('./tabs/update/panel') %>
-      <%- include('./tabs/auth/panel') %>
-      <%- include('./tabs/invoice/panel') %>
-      <%- include('./tabs/app-encryption/panel') %>
-      <%- include('./tabs/data-packet/panel') %>
-      <%- include('./tabs/user-data/panel') %>
-      <%- include('./tabs/create-attestation/panel') %>
+      <!-- Step 2 -->
+      <section class="step locked" id="step2">
+        <div class="step-h">
+          <span class="n"><svg class="i"><use href="#i-check"/></svg><span class="num">2</span></span>
+          <h2>Details</h2>
+          <div class="sum" id="step2-sum" hidden><span class="mono" id="step2-sum-text"></span><button class="btn quiet sm" type="button" data-goto="form">Edit</button></div>
+          <button class="link" type="button" id="ref-open" style="margin-left:auto" hidden>Field reference</button>
+        </div>
+        <div class="step-b" id="step2-body" hidden>
+          <%- include('./tabs/update/panel') %>
+          <%- include('./tabs/auth/panel') %>
+          <%- include('./tabs/invoice/panel') %>
+          <%- include('./tabs/app-encryption/panel') %>
+          <%- include('./tabs/data-packet/panel') %>
+          <%- include('./tabs/user-data/panel') %>
+          <%- include('./tabs/create-attestation/panel') %>
+        </div>
+      </section>
+
+      <!-- Step 3 -->
+      <section class="step locked" id="step3">
+        <div class="step-h">
+          <span class="n"><span class="num">3</span></span>
+          <h2>QR code</h2>
+          <span class="meta" id="step3-hint" style="margin-left:auto">Appears after step 2</span>
+        </div>
+        <div class="step-b" id="step3-body" hidden>
+          <% kinds.forEach(function (k) { %>
+          <div data-kind-result="<%= k.id %>" hidden>
+            <div class="err" data-err-box role="alert" hidden>
+              <svg class="i"><use href="#i-alert"/></svg>
+              <div><span class="err-title">Could not make the QR code</span><div id="<%= k.p %>-error" hidden></div></div>
+            </div>
+            <div class="btns" data-err-actions hidden>
+              <button class="btn primary" type="button" data-retry>Try again</button>
+              <button class="btn quiet" type="button" data-goto="form">Edit details</button>
+            </div>
+            <section id="<%= k.p %>-result" class="result-wrap" hidden>
+              <div class="result">
+                <div class="qr"><img id="<%= k.p %>-qr-image" alt="QR code" /></div>
+                <div class="side">
+                  <div class="field">
+                    <label for="<%= k.p %>-deeplink">Deeplink</label>
+                    <textarea id="<%= k.p %>-deeplink" class="dl" rows="5" readonly></textarea>
+                  </div>
+                  <div class="btns"><button id="<%= k.copy %>" class="btn primary" type="button" data-copy-deeplink><svg class="i"><use href="#i-copy"/></svg><span>Copy deeplink</span></button></div>
+                  <p class="meta" data-signed-by></p>
+                </div>
+              </div>
+              <% if (k.json) { %>
+              <details class="json-toggle">
+                <summary>Request JSON</summary>
+                <pre id="<%= k.p %>-parsed-json" class="code"></pre>
+              </details>
+              <% } %>
+            </section>
+          </div>
+          <% }) %>
+        </div>
+      </section>
     </main>
 
+    <% kinds.forEach(function (k) { %>
+    <dialog class="ref-dialog" data-ref="<%= k.id %>" aria-label="<%= k.name %> field reference">
+      <div class="ref-head">
+        <h2><%= k.name %>: field reference</h2>
+        <form method="dialog"><button class="btn quiet icon" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></form>
+      </div>
+      <%- include('./tabs/' + k.id + '/reference') %>
+    </dialog>
+    <% }) %>
+
     <script src="app.js"></script>
+    <script src="examples.js"></script>
+    <script src="steps.js"></script>
   </body>
 </html>

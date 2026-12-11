@@ -1,88 +1,102 @@
-<section class="tab-panel" data-tab-panel="create-attestation" hidden>
-  <div class="split-layout">
-    <div class="split-inputs">
-      <form id="create-attestation-form">
-        <section class="card">
-          <h2>Create Attestation</h2>
-          <p class="hint">Create a signed attestation and generate a Data Packet QR for transmittal to a user. Flags: Has Request ID, For Transmittal to User, Has URL for Download. The attestation signature is included in the data downloaded from the URL.</p>
+<div class="kind-form" data-kind-panel="create-attestation" hidden>
+  <div class="examples" data-examples="create-attestation"></div>
+  <form id="create-attestation-form" class="kind-form" novalidate>
+    <div class="field">
+      <label for="ca-recipient-identity">Recipient identity</label>
+      <input id="ca-recipient-identity" class="input mono" name="recipientIdentity" type="text" placeholder="name@ or i-address" data-summary />
+    </div>
+    <div class="field">
+      <label for="ca-attestation-label">Attestation label</label>
+      <input id="ca-attestation-label" class="input" type="text" value="Identity Attestation" placeholder="Valu Proof of Personhood" />
+    </div>
+    <div class="field">
+      <label for="ca-z-address">Encrypt to z-address</label>
+      <div class="row">
+        <select id="ca-z-address" class="input">
+          <option value="">Loading z-addresses...</option>
+        </select>
+        <button id="ca-z-address-refresh" class="btn" type="button">Refresh</button>
+      </div>
+      <span class="help">If the wallet has none, the daemon makes one.</span>
+    </div>
 
-          <!-- Recipient Identity -->
-          <label>
-            Recipient Identity <span class="tag required">required</span>
-            <input id="ca-recipient-identity" name="recipientIdentity" type="text" placeholder="e.g. johndoe@ or i-address" />
-            <span class="help">The VerusID that should receive this attestation (e.g. johndoe@ or an i-address).</span>
-          </label>
+    <fieldset>
+      <legend>Identity fields</legend>
+      <div class="grid2">
+        <div class="ca-field-entry field" data-vdxf-key="iEEjVkvM9Niz4u2WCr6QQzx1zpVSvDFub1">
+          <label for="ca-field-name">Attestation name</label>
+          <input id="ca-field-name" class="ca-field-value" type="text" placeholder="Proof of Identity" />
+        </div>
+        <div class="ca-field-entry field" data-vdxf-key="iFNc5DG22Btm69wBDDXatvSPLxzJq53QBa">
+          <label for="ca-field-attestor">Attestor <span class="opt">From signing ID</span></label>
+          <input id="ca-field-attestor" class="ca-field-value" type="text" readonly />
+        </div>
+        <div class="ca-field-entry field" data-vdxf-key="iAkd3VBhYQ3MK6PUCtfhXrLVNbqSghxxpn">
+          <label for="ca-field-recipient">Attestation recipient <span class="opt">From recipient</span></label>
+          <input id="ca-field-recipient" class="ca-field-value" type="text" readonly />
+        </div>
+        <div class="ca-field-entry field" data-vdxf-key="iSZsa7C4esogN3W6fBngUHR6GvSmt7We4j">
+          <label for="ca-field-dob">Date of birth</label>
+          <input id="ca-field-dob" class="ca-field-value" type="text" placeholder="1990/01/15" />
+        </div>
+        <div class="ca-field-entry field" data-vdxf-key="iAXYYrZaipc4DAmAKXUFYZxavsf6uBJqaj">
+          <label for="ca-field-over21">Over 21</label>
+          <input id="ca-field-over21" class="ca-field-value" type="text" placeholder="true or false" />
+        </div>
+      </div>
+    </fieldset>
 
-          <!-- Attestation Label -->
-          <label>
-            Attestation Label <span class="tag required">required</span>
-            <input id="ca-attestation-label" type="text" value="Identity Attestation" placeholder="e.g. Valu Proof of Personhood" />
-            <span class="help">A human-readable label for this attestation.</span>
-          </label>
+    <div class="btns">
+      <button id="ca-create-attestation-btn" class="btn" type="button">Create attestation</button>
+      <span id="ca-attestation-status" class="status" aria-live="polite"></span>
+    </div>
+    <div id="ca-attestation-error" class="error" hidden></div>
 
-          <!-- Encrypt-to z-address -->
-          <label>
-            Encrypt-to Address (z-address) <span class="tag required">required</span>
-            <div class="input-with-action">
-              <select id="ca-z-address">
-                <option value="">Loading z-addresses...</option>
-              </select>
-              <button id="ca-z-address-refresh" type="button" title="Refresh z-addresses">Refresh</button>
-            </div>
-            <span class="help">Sapling z-address for encryption. If none exist, one will be created automatically.</span>
-          </label>
+    <section id="ca-pastebin-data-section" class="inset" hidden>
+      <span class="ok-line"><svg class="i"><use href="#i-check"/></svg>Attestation created</span>
+      <p class="meta">This server hosts the data at the download URL below. To host it elsewhere, copy the hex.</p>
+      <details class="json-toggle">
+        <summary>Attestation data JSON</summary>
+        <pre id="ca-pastebin-json" class="code"></pre>
+      </details>
+      <div class="field">
+        <label for="ca-pastebin-hex">Hex data</label>
+        <textarea id="ca-pastebin-hex" class="area" rows="3" readonly></textarea>
+        <div class="btns"><button id="ca-copy-pastebin-hex" class="btn sm" type="button">Copy hex</button></div>
+      </div>
+      <div class="field">
+        <label for="ca-pastebin-hash">SHA-256 of the hex data</label>
+        <div class="row">
+          <input id="ca-pastebin-hash" class="input mono" type="text" readonly />
+          <button id="ca-copy-pastebin-hash" class="btn sm" type="button">Copy hash</button>
+        </div>
+      </div>
+    </section>
 
-          <!-- Default Identity Fields -->
-          <fieldset class="flags-group">
-            <legend>Identity Fields</legend>
+    <div class="field">
+      <label for="ca-download-url">Download URL</label>
+      <input id="ca-download-url" class="input mono" name="downloadUrl" type="url" placeholder="Filled in after Create attestation" />
+    </div>
+    <div class="field">
+      <label for="ca-datahash">Data hash</label>
+      <div class="row">
+        <input id="ca-datahash" class="input mono" name="dataHash" type="text" placeholder="64 hex characters" maxlength="64" pattern="[0-9a-fA-F]{64}" />
+        <button id="ca-fetch-hash-btn" class="btn" type="button">Fetch and hash</button>
+      </div>
+      <span class="help">SHA-256 as 64 hex characters.</span>
+      <span id="ca-fetch-hash-status" class="status" aria-live="polite"></span>
+    </div>
+    <div id="ca-fetch-hash-error" class="error" hidden></div>
 
-            <div class="ca-field-entry" data-vdxf-key="iEEjVkvM9Niz4u2WCr6QQzx1zpVSvDFub1">
-              <label>
-                Attestation Name
-                <input class="ca-field-value" type="text" placeholder="e.g. Proof of Identity" />
-                <span class="help">ATTESTATION_NAME</span>
-              </label>
-            </div>
-
-            <div class="ca-field-entry" data-vdxf-key="iFNc5DG22Btm69wBDDXatvSPLxzJq53QBa">
-              <label>
-                Attestor <span class="tag">auto-filled from Signing ID</span>
-                <input id="ca-field-attestor" class="ca-field-value" type="text" placeholder="Auto-filled from Signing ID" readonly />
-                <span class="help">IDENTITY_ATTESTOR — automatically set to the Signing Identity.</span>
-              </label>
-            </div>
-
-            <div class="ca-field-entry" data-vdxf-key="iAkd3VBhYQ3MK6PUCtfhXrLVNbqSghxxpn">
-              <label>
-                Attestation Recipient <span class="tag">auto-filled from Recipient</span>
-                <input id="ca-field-recipient" class="ca-field-value" type="text" placeholder="Auto-filled from Recipient Identity" readonly />
-                <span class="help">IDENTITY_ATTESTATION_RECIPIENT — automatically set to the Recipient Identity above.</span>
-              </label>
-            </div>
-
-            <div class="ca-field-entry" data-vdxf-key="iSZsa7C4esogN3W6fBngUHR6GvSmt7We4j">
-              <label>
-                Date of Birth
-                <input class="ca-field-value" type="text" placeholder="e.g. 1990/01/15" />
-                <span class="help">IDENTITY_DATEOFBIRTH</span>
-              </label>
-            </div>
-
-            <div class="ca-field-entry" data-vdxf-key="iAXYYrZaipc4DAmAKXUFYZxavsf6uBJqaj">
-              <label>
-                Over 21
-                <input class="ca-field-value" type="text" placeholder="true or false" />
-                <span class="help">IDENTITY_OVER21</span>
-              </label>
-            </div>
-          </fieldset>
-
-          <!-- Additional Fields Dropdown -->
-          <fieldset class="flags-group">
-            <legend>Additional Fields</legend>
-            <div class="input-with-action">
-              <select id="ca-extra-field-select">
-                <option value="">-- Select a field to add --</option>
+    <button class="reveal" type="button" aria-expanded="false" aria-controls="ca-more" data-count="4">
+      <svg class="i"><use href="#i-down"/></svg>More options <span class="count">4</span>
+    </button>
+    <div class="more" id="ca-more" hidden>
+      <div class="field">
+        <label for="ca-extra-field-select">Additional identity fields</label>
+        <div class="row">
+          <select id="ca-extra-field-select" class="input">
+                <option value="">Choose a field</option>
                 <option value="iLB8SG7ErJtTYcG1f4w9RLuMJPpAsjFkiL">First Name (IDENTITY_FIRSTNAME)</option>
                 <option value="iKRmfy4xgjWQyPdXYie6dJezRXF4aKdbHB">Last Name (IDENTITY_LASTNAME)</option>
                 <option value="iHG6ALRUPyRcgJMsPqBmvUCZxe4PrMfgej">Middle Name (IDENTITY_MIDDLENAME)</option>
@@ -121,122 +135,32 @@
                 <option value="i8DUrZJJRjNQMJNeJ3Ti6pbpKPJ55LECyJ">Banking Details (IDENTITY_BANKINGDETAILS)</option>
                 <option value="iCm3ERZoUw2ze1P11QyRUtvhKYovCWFXbT">Documents (IDENTITY_DOCUMENTS)</option>
                 <option value="i4uE1EvnDbq9WGhF5UbBr6fbxNLsgk1eZ3">Requesting IP Address (IDENTITY_ACCOUNT_REQUESTING_IPADDRESS)</option>
-              </select>
-              <button id="ca-add-extra-field" type="button">Add Field</button>
-            </div>
-            <span class="help">Select additional identity fields to include in the attestation.</span>
-
-            <div id="ca-extra-fields-container" style="margin-top: 0.75rem;"></div>
-          </fieldset>
-
-          <!-- Attestation Builder Button -->
-          <div style="display: flex; gap: 0.5rem; margin-top: 0.75rem; align-items: center;">
-            <button id="ca-create-attestation-btn" type="button" style="font-weight: bold;">Create Attestation</button>
-            <span id="ca-attestation-status" class="status" aria-live="polite"></span>
-          </div>
-          <div id="ca-attestation-error" class="error" hidden></div>
-
-          <!-- Signable Objects (auto-populated, readonly) -->
-          <label style="margin-top: 1rem;">
-            Signable Objects JSON <span class="tag">auto-generated</span>
-            <textarea id="ca-signable-objects" name="signableObjects" rows="6" readonly>[]</textarea>
-            <span class="help">Auto-populated after creating the attestation. Contains the attestation DataDescriptor.</span>
-          </label>
-
-          <!-- Pastebin Data Section (shown after Create Attestation) -->
-          <section id="ca-pastebin-data-section" class="card" hidden style="margin-top: 1rem; border: 1px solid #444;">
-            <h3>Pastebin Upload Data</h3>
-            <p class="hint">This is the data that must be hosted at the Download URL. Copy the hex and paste to <a href="https://pastebin.com" target="_blank">pastebin.com</a> (raw paste). Then use that raw URL below.</p>
-
-            <label>
-              Pastebin Data JSON (for verification)
-              <pre id="ca-pastebin-json" style="background: #1e1e1e; color: #d4d4d4; padding: 1rem; border-radius: 4px; overflow: auto; max-height: 300px; font-size: 0.85em; font-weight: normal; white-space: pre-wrap; word-break: break-all;"></pre>
-            </label>
-
-            <label>
-              Pastebin Hex Data
-              <textarea id="ca-pastebin-hex" rows="6" readonly style="font-family: monospace; font-size: 0.85em; word-break: break-all;"></textarea>
-            </label>
-            <div style="display: flex; gap: 0.5rem; align-items: center; margin-top: 0.25rem;">
-              <button id="ca-copy-pastebin-hex" type="button">Copy Hex Data</button>
-            </div>
-
-            <label style="margin-top: 0.75rem;">
-              SHA256 Hash of Hex Data <span class="tag">auto-generated</span>
-              <div class="input-with-action">
-                <input id="ca-pastebin-hash" type="text" readonly style="font-family: monospace; font-size: 0.85em;" />
-                <button id="ca-copy-pastebin-hash" type="button">Copy Hash</button>
-              </div>
-              <span class="help">SHA256 hash of the serialized buffer. This should match the Data Hash field once the data is uploaded and fetched.</span>
-            </label>
-          </section>
-
-          <!-- Download URL -->
-          <label>
-            Download URL <span class="tag required">required</span>
-            <input id="ca-download-url" name="downloadUrl" type="url" placeholder="https://pastebin.com/raw/XXXXX" />
-            <span class="help">URL where the attestation data will be hosted (e.g. a Pastebin raw URL). Upload the hex from "Upload Data" section below.</span>
-          </label>
-
-          <!-- Data Hash -->
-          <label>
-            Data Hash
-            <div class="input-with-action">
-              <input id="ca-datahash" name="dataHash" type="text" placeholder="64 hex characters (32 bytes)" maxlength="64" pattern="[0-9a-fA-F]{64}" />
-              <button id="ca-fetch-hash-btn" type="button">Fetch &amp; Hash</button>
-            </div>
-            <span id="ca-fetch-hash-status" class="status" aria-live="polite"></span>
-            <span class="help">SHA256 hash of the data at the URL. Click "Fetch &amp; Hash" to auto-populate after uploading to pastebin.</span>
-          </label>
-          <div id="ca-fetch-hash-error" class="error" hidden></div>
-
-          <!-- Request ID (auto-generated) -->
-          <label>
-            Request ID <span class="tag">auto-generated</span>
-            <div class="input-with-action">
-              <input id="ca-request-id" name="requestId" type="text" placeholder="Auto-generated i-address" />
-              <button id="ca-request-id-generate" type="button">Regenerate</button>
-            </div>
-            <span class="help">Unique request identifier. Auto-generated on page load.</span>
-          </label>
-
-          <!-- Redirects -->
-          <label>
-            Redirects JSON <span class="tag optional">optional</span>
-            <textarea id="ca-redirects" name="redirects" rows="4">[{"type":"1","uri":"https://www.yourreturnwebsite.com"}]</textarea>
-            <span class="help">Array of redirect objects. Type "1" = user redirect, "2" = POST callback.</span>
-          </label>
-        </section>
-
-        <div class="actions">
-          <button id="ca-submit-btn" type="submit">Generate QR</button>
-          <span id="ca-status" class="status" aria-live="polite"></span>
+                        </select>
+          <button id="ca-add-extra-field" class="btn" type="button">Add field</button>
         </div>
-        <div id="ca-error" class="error" hidden></div>
-      </form>
-
-      <!-- Result Section -->
-      <section id="ca-result" class="card" hidden>
-        <h2>Result</h2>
-        <div class="result-grid">
-          <div class="qr-wrapper">
-            <img id="ca-qr-image" alt="QR Code" />
-          </div>
-          <div class="result-details">
-            <label>
-              Deeplink URI
-              <textarea id="ca-deeplink" rows="6" readonly></textarea>
-            </label>
-            <button id="ca-copy-btn" type="button">Copy deeplink</button>
-          </div>
+        <div id="ca-extra-fields-container"></div>
+      </div>
+      <div class="field">
+        <label for="ca-request-id">Request ID</label>
+        <div class="row">
+          <input id="ca-request-id" class="input mono" name="requestId" type="text" placeholder="i-address" />
+          <button id="ca-request-id-generate" class="btn" type="button">Generate</button>
         </div>
-        <label>
-          Parsed GenericRequest JSON
-          <pre id="ca-parsed-json" style="background: #1e1e1e; color: #d4d4d4; padding: 1rem; border-radius: 4px; overflow: auto; max-height: 400px; font-size: 0.85em; font-weight: normal;"></pre>
-        </label>
-      </section>
+      </div>
+      <div class="field">
+        <label for="ca-redirects">Redirects JSON</label>
+        <textarea id="ca-redirects" class="area" name="redirects" rows="2">[{"type":"1","uri":"https://www.yourreturnwebsite.com"}]</textarea>
+        <span class="help">JSON array: [{"type":"1","uri":"https://…"}]. Type 1 = redirect, 2 = POST.</span>
+      </div>
+      <div class="field">
+        <label for="ca-signable-objects">Signable objects JSON <span class="opt">Filled in by Create attestation</span></label>
+        <textarea id="ca-signable-objects" class="area" name="signableObjects" rows="4" readonly>[]</textarea>
+      </div>
     </div>
 
-    <%- include('./reference') %>
-  </div>
-</section>
+    <div class="btns">
+      <button id="ca-submit-btn" class="btn primary" type="submit">Generate QR</button>
+      <span id="ca-status" class="status" aria-live="polite"></span>
+    </div>
+  </form>
+</div>

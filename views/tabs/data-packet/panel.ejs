@@ -1,209 +1,142 @@
-<section class="tab-panel" data-tab-panel="data-packet" hidden>
-  <div class="split-layout">
-    <div class="split-inputs">
-      <form id="data-packet-form">
-        <section class="card">
-          <h2>Data Packet Request</h2>
-          <p class="hint">Request a signed data packet from a VerusID. Configure flags to specify what data types to include.</p>
-
-          <fieldset class="flags-group">
-            <legend>Flags</legend>
-            <label class="checkbox-label">
-              <input id="data-packet-flag-has-request-id" name="flagHasRequestId" type="checkbox" />
-              Has Request ID
-              <span class="help">Include a unique request identifier.</span>
-            </label>
-            <label class="checkbox-label">
-              <input id="data-packet-flag-has-statements" name="flagHasStatements" type="checkbox" />
-              Has Statements
-              <span class="help">Include text statements to be signed.</span>
-            </label>
-            <label class="checkbox-label">
-              <input id="data-packet-flag-has-signature" name="flagHasSignature" type="checkbox" />
-              Has Signature
-              <span class="help">Request includes a signature reference. (Mutually exclusive with For User's Signature)</span>
-            </label>
-            <label class="checkbox-label">
-              <input id="data-packet-flag-for-users-signature" name="flagForUsersSignature" type="checkbox" />
-              For User's Signature
-              <span class="help">Request the user's signature on the data. (Mutually exclusive with Has Signature)</span>
-            </label>
-            <label class="checkbox-label">
-              <input id="data-packet-flag-for-transmittal" name="flagForTransmittalToUser" type="checkbox" />
-              For Transmittal to User
-              <span class="help">Data intended for transmission to the user.</span>
-            </label>
-
-            <div id="data-packet-recipient-group" hidden style="margin-left: 1.5rem; margin-top: 0.5rem;">
-              <label>
-                Recipient Identity <span class="tag required">required</span>
-                <input id="data-packet-recipient-identity" name="recipientIdentity" type="text" placeholder="e.g. johndoe@" />
-                <span class="help">Identity that should receive this data packet (e.g. johndoe@ or an i-address). Adds a RecipientConstraint to the request.</span>
-              </label>
-            </div>
-            <label class="checkbox-label">
-              <input id="data-packet-flag-has-url" name="flagHasUrlForDownload" type="checkbox" />
-              Has URL for Download
-              <span class="help">Include a URL reference for data download.</span>
-            </label>
-          </fieldset>
-
-          <div id="data-packet-url-group" hidden>
-            <label>
-              Download URL <span class="tag required">required when flag set</span>
-              <input id="data-packet-download-url" name="downloadUrl" type="url" placeholder="https://example.com/data.json" />
-              <span class="help">URL where the data can be downloaded from. This will generate the Signable Objects below.</span>
-            </label>
-            <div id="data-packet-datahash-group" hidden>
-              <label>
-                Data Hash <span class="tag required">required when signing</span>
-                <div class="input-with-action">
-                  <input id="data-packet-datahash" name="dataHash" type="text" placeholder="64 hex characters (32 bytes)" maxlength="64" pattern="[0-9a-fA-F]{64}" />
-                  <button id="data-packet-fetch-hash-button" type="button">Fetch &amp; Hash</button>
-                </div>
-                <span id="data-packet-fetch-hash-status" class="status" aria-live="polite"></span>
-                <span class="help">32-byte SHA256 hash (64 hex characters) of the data at the URL. Click "Fetch &amp; Hash" to auto-populate from the Download URL.</span>
-              </label>
-              <div id="data-packet-fetch-hash-error" class="error" hidden></div>
-            </div>
-          </div>
-
-          <!-- Attestation Builder -->
-          <details id="data-packet-attestation-builder" class="attestation-builder">
-            <summary>Attestation Builder</summary>
-            <div class="attestation-builder-content" style="margin-top: 0.75rem;">
-              <p class="hint">Create a signed attestation using the daemon's <code>signdata</code> RPC. The result will be placed into Signable Objects below.</p>
-
-              <label>
-                Attestation Label <span class="tag required">required</span>
-                <input id="data-packet-attestation-label" type="text" placeholder="e.g. Valu Proof of Personhood" />
-                <span class="help">A human-readable label for this attestation DataDescriptor.</span>
-              </label>
-
-              <label>
-                Encrypt-to Address (z-address) <span class="tag required">required</span>
-                <div class="input-with-action">
-                  <select id="data-packet-z-address">
-                    <option value="">Loading z-addresses...</option>
-                  </select>
-                  <button id="data-packet-z-address-refresh" type="button" title="Refresh z-addresses">Refresh</button>
-                </div>
-                <span class="help">Sapling z-address for encryption. If none exist, one will be created automatically.</span>
-              </label>
-
-              <div id="data-packet-mmrdata-entries">
-                <label style="margin-bottom: 0.25rem;">MMR Data Entries <span class="tag required">at least 1</span></label>
-                <span class="help" style="display:block; margin-bottom: 0.5rem;">Each entry has a VDXF key label (i-address), mimetype, and message value.</span>
-
-                <div class="mmrdata-entry" data-index="0">
-                  <div style="display: flex; gap: 0.5rem; align-items: flex-start; flex-wrap: wrap;">
-                    <label style="flex: 1; min-width: 200px;">
-                      Label (VDXF key)
-                      <input class="mmrdata-label" type="text" placeholder="e.g. iEEjVkvM9Niz4u2WCr6QQzx1zpVSvDFub1" />
-                    </label>
-                    <label style="flex: 0 0 120px;">
-                      Mimetype
-                      <input class="mmrdata-mimetype" type="text" value="text/plain" />
-                    </label>
-                    <label style="flex: 1; min-width: 200px;">
-                      Message
-                      <input class="mmrdata-message" type="text" placeholder="e.g. Valu Proof of Humanity" />
-                    </label>
-                    <button type="button" class="mmrdata-remove" title="Remove entry" style="align-self: flex-end; margin-bottom: 0.25rem;" hidden>&times;</button>
-                  </div>
-                </div>
-              </div>
-
-              <div style="display: flex; gap: 0.5rem; margin-top: 0.5rem;">
-                <button id="data-packet-mmrdata-add" type="button">+ Add Entry</button>
-                <button id="data-packet-create-attestation" type="button" style="font-weight: bold;">Create Attestation</button>
-              </div>
-              <span id="data-packet-attestation-status" class="status" aria-live="polite"></span>
-              <div id="data-packet-attestation-error" class="error" hidden></div>
-            </div>
-          </details>
-
-          <label id="data-packet-signable-objects-label">
-            Signable Objects JSON <span id="data-packet-signable-objects-tag" class="tag optional">optional</span>
-            <textarea id="data-packet-signable-objects" name="signableObjects" rows="6">[{"version": 1, "label": "example", "objectdata": "0011223344", "flags": 32}]</textarea>
-            <span id="data-packet-signable-objects-help" class="help">Array of DataDescriptor objects. Each needs: version, label, objectdata (hex), flags.</span>
-          </label>
-
-          <div id="data-packet-statements-group" hidden>
-            <label>
-              Statements JSON <span class="tag required">required when flag set</span>
-              <textarea id="data-packet-statements" name="statements" rows="4">["Statement 1", "Statement 2"]</textarea>
-              <span class="help">Array of text statements to be signed by the VerusID.</span>
-            </label>
-          </div>
-
-          <div id="data-packet-request-id-group" hidden>
-            <label>
-              Request ID <span class="tag required">required when flag set</span>
-              <div class="input-with-action">
-                <input id="data-packet-request-id" name="requestId" type="text" placeholder="e.g. iJitWFN8PY37GrBVtF38HyftG8WohWipbL" />
-                <button id="data-packet-request-id-generate" type="button">Generate</button>
-              </div>
-              <span class="help">Unique i-address identifier for this request.</span>
-            </label>
-          </div>
-
-          <div id="data-packet-signature-group" hidden>
-            <label>
-              DataPacket Signature <span class="tag required">required when flag set</span>
-              <div class="input-with-action">
-                <button id="data-packet-sign-button" type="button">Sign DataPacket</button>
-                <span id="data-packet-sign-status" class="status" aria-live="polite"></span>
-              </div>
-              <span class="help">Sign the DataPacketRequestDetails with the selected VerusID.</span>
-            </label>
-            <div id="data-packet-signature-result" hidden>
-              <div class="signature-status">
-                <span class="tick-icon">&#10003;</span>
-                <span>Signed successfully</span>
-              </div>
-              <label>
-                Signature Data (JSON)
-                <textarea id="data-packet-signature-json" rows="8" readonly></textarea>
-              </label>
-            </div>
-          </div>
-
-          <label>
-            Redirects JSON <span class="tag optional">optional</span>
-            <textarea id="data-packet-redirects" name="redirects" rows="4">[{"type":"1","uri":"https://www.yourreturnwebsite.com"},{"type":"2","uri":"https://api.yourpostserverendpoint.com"}]</textarea>
-            <span class="help">Array of redirect objects. Type "1" = user redirect, "2" = POST callback.</span>
-          </label>
-        </section>
-
-        <div class="actions">
-          <button id="data-packet-submit-button" type="submit">Generate QR</button>
-          <span id="data-packet-status" class="status" aria-live="polite"></span>
-        </div>
-        <div id="data-packet-error" class="error" hidden></div>
-      </form>
-
-      <section id="data-packet-result" class="card" hidden>
-        <h2>Result</h2>
-        <div class="result-grid">
-          <div class="qr-wrapper">
-            <img id="data-packet-qr-image" alt="QR Code" />
-          </div>
-          <div class="result-details">
-            <label>
-              Deeplink URI
-              <textarea id="data-packet-deeplink" rows="6" readonly></textarea>
-            </label>
-            <button id="data-packet-copy-button" type="button">Copy deeplink</button>
-          </div>
-        </div>
-        <label>
-          Parsed GenericRequest JSON
-          <pre id="data-packet-parsed-json" style="background: #1e1e1e; color: #d4d4d4; padding: 1rem; border-radius: 4px; overflow: auto; max-height: 400px; font-size: 0.85em; font-weight: normal;"></pre>
-        </label>
-      </section>
+<div class="kind-form" data-kind-panel="data-packet" hidden>
+  <div class="examples" data-examples="data-packet"></div>
+  <form id="data-packet-form" class="kind-form" novalidate>
+    <div class="field">
+      <label id="data-packet-signable-objects-label" for="data-packet-signable-objects">Signable objects JSON <span id="data-packet-signable-objects-tag" class="tag optional">optional</span></label>
+      <textarea id="data-packet-signable-objects" class="area" name="signableObjects" rows="4" data-summary>[{"version": 1, "label": "example", "objectdata": "0011223344", "flags": 32}]</textarea>
+      <span id="data-packet-signable-objects-help" class="help">JSON array of DataDescriptors. objectdata is hex, not text.</span>
     </div>
 
-    <%- include('./reference') %>
-  </div>
-</section>
+    <fieldset>
+      <legend>Flags</legend>
+      <div class="checks">
+        <label class="check"><input id="data-packet-flag-has-request-id" name="flagHasRequestId" type="checkbox" />Has request ID</label>
+        <div id="data-packet-request-id-group" class="sub" hidden>
+          <div class="field">
+            <label for="data-packet-request-id">Request ID</label>
+            <div class="row">
+              <input id="data-packet-request-id" class="input mono" name="requestId" type="text" placeholder="i-address" />
+              <button id="data-packet-request-id-generate" class="btn" type="button">Generate</button>
+            </div>
+          </div>
+        </div>
+
+        <label class="check"><input id="data-packet-flag-has-statements" name="flagHasStatements" type="checkbox" />Has statements</label>
+        <div id="data-packet-statements-group" class="sub" hidden>
+          <div class="field">
+            <label for="data-packet-statements">Statements JSON</label>
+            <textarea id="data-packet-statements" class="area" name="statements" rows="2">["Statement 1", "Statement 2"]</textarea>
+            <span class="help">JSON array of strings.</span>
+          </div>
+        </div>
+
+        <label class="check"><input id="data-packet-flag-has-signature" name="flagHasSignature" type="checkbox" />Has signature</label>
+        <div id="data-packet-signature-group" class="sub" hidden>
+          <div class="btns">
+            <button id="data-packet-sign-button" class="btn" type="button">Sign data packet</button>
+            <span id="data-packet-sign-status" class="status" aria-live="polite"></span>
+          </div>
+          <div id="data-packet-signature-result" class="inset" hidden>
+            <span class="ok-line"><svg class="i"><use href="#i-check"/></svg>Signed</span>
+            <div class="field">
+              <label for="data-packet-signature-json">Signature data (JSON)</label>
+              <textarea id="data-packet-signature-json" class="area" rows="6" readonly></textarea>
+            </div>
+          </div>
+        </div>
+
+        <label class="check"><input id="data-packet-flag-for-users-signature" name="flagForUsersSignature" type="checkbox" />For the user's signature</label>
+
+        <label class="check"><input id="data-packet-flag-for-transmittal" name="flagForTransmittalToUser" type="checkbox" />For transmittal to a user</label>
+        <div id="data-packet-recipient-group" class="sub" hidden>
+          <div class="field">
+            <label for="data-packet-recipient-identity">Recipient identity</label>
+            <input id="data-packet-recipient-identity" class="input mono" name="recipientIdentity" type="text" placeholder="name@ or i-address" />
+          </div>
+        </div>
+
+        <label class="check"><input id="data-packet-flag-has-url" name="flagHasUrlForDownload" type="checkbox" />Has URL for download</label>
+        <div id="data-packet-url-group" class="sub" hidden>
+          <div class="field">
+            <label for="data-packet-download-url">Download URL</label>
+            <input id="data-packet-download-url" class="input mono" name="downloadUrl" type="url" placeholder="https://example.com/data.json" />
+          </div>
+          <div id="data-packet-datahash-group" hidden>
+            <div class="field">
+              <label for="data-packet-datahash">Data hash</label>
+              <div class="row">
+                <input id="data-packet-datahash" class="input mono" name="dataHash" type="text" placeholder="64 hex characters" maxlength="64" pattern="[0-9a-fA-F]{64}" />
+                <button id="data-packet-fetch-hash-button" class="btn" type="button">Fetch and hash</button>
+              </div>
+              <span class="help">SHA-256 as 64 hex characters.</span>
+              <span id="data-packet-fetch-hash-status" class="status" aria-live="polite"></span>
+            </div>
+            <div id="data-packet-fetch-hash-error" class="error" hidden></div>
+          </div>
+        </div>
+      </div>
+      <span class="help">Has signature and For the user's signature cannot both be on.</span>
+    </fieldset>
+
+    <button class="reveal" type="button" aria-expanded="false" aria-controls="data-packet-more" data-count="2">
+      <svg class="i"><use href="#i-down"/></svg>More options <span class="count">2</span>
+    </button>
+    <div class="more" id="data-packet-more" hidden>
+      <div class="field">
+        <label for="data-packet-redirects">Redirects JSON</label>
+        <textarea id="data-packet-redirects" class="area" name="redirects" rows="3">[{"type":"1","uri":"https://www.yourreturnwebsite.com"},{"type":"2","uri":"https://api.yourpostserverendpoint.com"}]</textarea>
+        <span class="help">JSON array: [{"type":"1","uri":"https://…"}]. Type 1 = redirect, 2 = POST.</span>
+      </div>
+
+      <div id="data-packet-attestation-builder" class="group">
+        <h3>Attestation builder</h3>
+        <p class="meta">Signs an attestation with the daemon and puts it in the signable objects.</p>
+        <div class="field">
+          <label for="data-packet-attestation-label">Attestation label</label>
+          <input id="data-packet-attestation-label" class="input" type="text" placeholder="Valu Proof of Personhood" />
+        </div>
+        <div class="field">
+          <label for="data-packet-z-address">Encrypt to z-address</label>
+          <div class="row">
+            <select id="data-packet-z-address" class="input">
+              <option value="">Loading z-addresses...</option>
+            </select>
+            <button id="data-packet-z-address-refresh" class="btn" type="button">Refresh</button>
+          </div>
+          <span class="help">If the wallet has none, the daemon makes one.</span>
+        </div>
+        <div id="data-packet-mmrdata-entries">
+          <p class="lbl" style="margin-bottom: var(--s2)">MMR data entries</p>
+          <div class="mmrdata-entry" data-index="0">
+            <div>
+              <label style="flex: 1; min-width: 200px;">
+                Label (VDXF key)
+                <input class="mmrdata-label" type="text" placeholder="iEEjVkvM9Niz4u2WCr6QQzx1zpVSvDFub1" />
+              </label>
+              <label style="flex: 0 0 120px;">
+                Mimetype
+                <input class="mmrdata-mimetype" type="text" value="text/plain" />
+              </label>
+              <label style="flex: 1; min-width: 200px;">
+                Message
+                <input class="mmrdata-message" type="text" placeholder="Valu Proof of Humanity" />
+              </label>
+              <button type="button" class="mmrdata-remove" aria-label="Remove entry" hidden>&times;</button>
+            </div>
+          </div>
+        </div>
+        <div class="btns">
+          <button id="data-packet-mmrdata-add" class="btn sm" type="button">Add entry</button>
+          <button id="data-packet-create-attestation" class="btn" type="button">Create attestation</button>
+          <span id="data-packet-attestation-status" class="status" aria-live="polite"></span>
+        </div>
+        <div id="data-packet-attestation-error" class="error" hidden></div>
+      </div>
+    </div>
+
+    <div class="btns">
+      <button id="data-packet-submit-button" class="btn primary" type="submit">Generate QR</button>
+      <span id="data-packet-status" class="status" aria-live="polite"></span>
+    </div>
+  </form>
+</div>
