@@ -7,6 +7,8 @@ const require = createRequire(import.meta.url);
 type RpcSettings = { url: string; user: string; password: string };
 
 export class RpcError extends Error {}
+/** The daemon did not answer (not running, wrong port, no config file, or a timeout). The page then offers "Try again". */
+export class DaemonUnreachable extends Error {}
 
 /** Reads the RPC settings from the daemon's own config file. Private: callers get them only through the chain guard. Never log the result. */
 function readRpcSettings(file = DAEMON_CONF): RpcSettings {
@@ -21,12 +23,18 @@ function readRpcSettings(file = DAEMON_CONF): RpcSettings {
 }
 
 async function call<T>(s: RpcSettings, method: string, params: unknown[], timeoutMs: number): Promise<T> {
-  const res = await fetch(s.url, {
+  let res: Response;
+  try {
+    res = await fetch(s.url, {
     method: "POST",
     signal: AbortSignal.timeout(timeoutMs),
     headers: { "Content-Type": "text/plain", Authorization: "Basic " + Buffer.from(`${s.user}:${s.password}`).toString("base64") },
     body: JSON.stringify({ jsonrpc: "1.0", id: "credential-lab", method, params }),
-  });
+    });
+  } catch (e) {
+    const timeout = (e as Error)?.name === "TimeoutError" || (e as Error)?.name === "AbortError";
+    throw new DaemonUnreachable(timeout ? `The VRSCTEST daemon did not answer ${method} in time.` : "The VRSCTEST daemon does not answer. Start it on this computer.");
+  }
   const body = (await res.json().catch(() => null)) as { result?: T; error?: { message?: string } } | null;
   if (!body) throw new RpcError(`daemon ${method}: HTTP ${res.status}`);
   if (body.error) throw new RpcError(`daemon ${method}: ${body.error.message ?? "error"}`);
@@ -41,7 +49,11 @@ let guarded: Promise<RpcSettings> | undefined;
  */
 function testnetSettings(): Promise<RpcSettings> {
   guarded ??= (async () => {
-    const s = readRpcSettings();
+    let s: RpcSettings;
+    try { s = readRpcSettings(); } catch (e) {
+      if ((e as any)?.code === "ENOENT") throw new DaemonUnreachable("No VRSCTEST daemon config on this computer. Start the VRSCTEST daemon, or set VRSCTEST_CONF.");
+      throw e;
+    }
     const info = await call<{ chainid?: string }>(s, "getinfo", [], 10_000);
     if (info?.chainid !== VRSCTEST_SYSTEM_ID) throw new Error(`Daemon is not VRSCTEST (chainid ${info?.chainid}). Refusing to run.`);
     return s;

@@ -1,5 +1,6 @@
 /** The live daemon side of response checks (VRSCTEST only: every call goes through the chain guard in rpc.ts). */
 import { DataDescriptor, type GenericResponse } from "verus-typescript-primitives";
+import { storedHashes } from "./attestation.js";
 import { checkAttestation } from "./check.js";
 import { innerDetailsFromPlaintext, type ResponseDaemon } from "./response.js";
 import { rpc, verusIdClient } from "./rpc.js";
@@ -37,9 +38,10 @@ export const liveDaemon: ResponseDaemon = {
     catch (e) { throw new Error((e as Error).message.replace(/^daemon decryptdata: /, "the daemon says: ")); }
     return decryptResult(r);
   },
-  async checkCredential(packet) {
-    const reasons: string[] = []; const notes: string[] = [];
-    const decoded = await checkAttestation(packet, reasons, notes);
-    return { reasons, notes, issuer: decoded?.signature.identityID ?? null, leaves: decoded?.leaves ?? null };
+  async checkCredential(packet, mode) {
+    const reasons: string[] = []; const notes: string[] = []; const hashProblems: string[] = [];
+    const decoded = await checkAttestation(packet, reasons, notes, mode, hashProblems);
+    const stored = decoded ? storedHashes(decoded.mmr) : null;
+    return { reasons, notes, hashProblems, issuer: decoded?.signature.identityID ?? null, leaves: decoded?.leaves ?? null, ...(stored && "hashes" in stored ? { signedFields: stored.hashes.length } : {}) };
   },
 };

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { ASKS } from "./asks.js";
+import { ASKS, templateLeaves } from "./asks.js";
 import { checkManifest } from "./check.js";
 import { HOST, PORT, PUBLIC_ORIGIN, ROOT, OUT_DIR } from "./config.js";
 import { keyId } from "./keys.js";
@@ -11,7 +11,7 @@ import { BAD_CASES, EXPECTED, listManifests, makeAsk, makeOffer, readHostedHex, 
 import { ResponseRefused } from "./response.js";
 import { liveDaemon } from "./response-live.js";
 import { MAX_RESPONSE_BYTES, receiveResponse, responseState, type ResponseState } from "./response-store.js";
-import { assertTestnet, listSigningIdentities } from "./rpc.js";
+import { assertTestnet, DaemonUnreachable, listSigningIdentities } from "./rpc.js";
 import { DEFAULT_RECIPIENT, TEMPLATES } from "./templates.js";
 
 const page = () => fs.readFileSync(path.join(ROOT, "public", "index.html"));
@@ -124,7 +124,7 @@ export async function handler(req: http.IncomingMessage, res: http.ServerRespons
       return json(res, 200, {
         publicOrigin: PUBLIC_ORIGIN, defaultRecipient: DEFAULT_RECIPIENT, badCases: BAD_CASES.map((b) => ({ id: b, expected: EXPECTED[b] })),
         identities: await listSigningIdentities(),
-        templates: TEMPLATES.map((t) => ({ ...t, fields: t.fields.map((f) => ({ ...f, key: keyId(f.ref) })) })),
+        templates: TEMPLATES.map((t) => ({ ...t, fields: t.fields.map((f) => ({ ...f, key: keyId(f.ref) })), leaves: templateLeaves(t) })),
         asks: ASKS,
       });
     }
@@ -140,6 +140,7 @@ export async function handler(req: http.IncomingMessage, res: http.ServerRespons
     if (req.method === "POST" && url.pathname === "/api/check") { const b = await readBody(req); return json(res, 200, await checkManifest(readManifest(String(b.id)))); }
     return json(res, 404, { error: "not found" });
   } catch (e) {
+    if (e instanceof DaemonUnreachable) return json(res, 503, { error: e.message, code: "daemon-unreachable" });
     return json(res, 400, { error: (e as Error).message });
   }
 }

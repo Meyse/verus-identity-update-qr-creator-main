@@ -110,6 +110,17 @@ export const TEMPLATES: Template[] = [
     ],
   },
   {
+    // Monkins's example: "your name from a proof that was signed by <issuer>, titled like 'proof of personhood'".
+    id: "proof-of-personhood", kind: "credential", title: "Proof of personhood",
+    issuerName: "TEST Personhood Issuer (not real)", defaultIssuer: VERIFICATION, validYears: 1,
+    fields: [
+      ...person,
+      { ref: "IDENTITY_DATEOFBIRTH", label: "Date of birth", value: "1990-04-12" },
+      { ref: "IDENTITY_OVER18", label: "Over 18", value: "true" },
+      { ref: "pass.realhuman", label: "Real human", value: "true" },
+    ],
+  },
+  {
     id: "humanpass", kind: "pass", title: "HumanPass (test)",
     issuerName: "TEST HumanPass Issuer (not real)", defaultIssuer: VERIFICATION, validYears: 1,
     fields: [

@@ -6,19 +6,29 @@
  */
 import {
   DataDescriptor, DataDescriptorKey, DataDescriptorOrdinalVDXFObject, DataResponseOrdinalVDXFObject, EHashTypes, GenericRequest,
-  GenericResponse, OrdinalVDXFObject, UserDataRequestOrdinalVDXFObject, VdxfUniValue,
+  GenericResponse, OrdinalVDXFObject, UserDataRequestDetails, UserDataRequestOrdinalVDXFObject, VdxfUniValue,
 } from "verus-typescript-primitives";
+import { createHash } from "node:crypto";
 import { buildLeaves, RECIPIENT_KEY, type DecodedLeaf } from "./attestation.js";
-import { askKeys } from "./asks.js";
 import type { Manifest } from "./make.js";
 import { STRESS_FIELDS, TEMPLATES } from "./templates.js";
 import { DEFAULT_VISUALS } from "./visuals.js";
 import { keyId } from "./keys.js";
 
-/** pass: true = passed, false = failed, null = could not be checked (the detail says why). */
-export type Check = { name: string; pass: boolean | null; detail?: string };
+/**
+ * pass: true = passed, false = failed, null = could not be checked (the detail says why).
+ * optional: a check the request did not ask for; "not checked" then does not stop "all checks pass".
+ */
+export type Check = { name: string; pass: boolean | null; detail?: string; optional?: true };
 export type SharedField = { key: string; label: string; mimetype: string; value?: string; image?: string };
-export type SharedCredential = { issuer: { address: string; name: string | null }; title?: string; checks: Check[]; fields: SharedField[] };
+/**
+ * One shared credential. `partial`: the request asked for selected fields (PARTIAL_DATA); `signedFields` is the
+ * number of signed leaves (hashes in the signed list), so the page can say "3 of 17 fields".
+ */
+export type SharedCredential = {
+  issuer: { address: string; name: string | null }; title?: string; checks: Check[]; fields: SharedField[];
+  partial?: boolean; signedFields?: number; notes?: string[];
+};
 export type ResponseResult = {
   id: string; state: "received"; receivedAt: number; via: "post" | "redirect"; bytes: number;
   signer: { address: string; name: string | null } | null;
@@ -26,8 +36,11 @@ export type ResponseResult = {
   checks: Check[]; credentials: SharedCredential[]; notes: string[]; allPass: boolean;
 };
 
-/** Credential checks the daemon does (signature, MMR); returns failure reasons (check.ts names) and the decoded leaves. */
-export type CredentialVerdict = { reasons: string[]; notes: string[]; issuer: string | null; leaves: DecodedLeaf[] | null };
+/**
+ * Credential checks the daemon does (signature, MMR); returns failure reasons (check.ts names), the decoded leaves,
+ * the hash-list problems in words, and the number of hashes in the signed list.
+ */
+export type CredentialVerdict = { reasons: string[]; notes: string[]; issuer: string | null; leaves: DecodedLeaf[] | null; hashProblems?: string[]; signedFields?: number };
 
 /** The daemon boundary. The live version is in response-live.ts. */
 export type ResponseDaemon = {
@@ -38,7 +51,8 @@ export type ResponseDaemon = {
   identityName(address: string): Promise<string | null>;
   /** Daemon `decryptdata` with the wallet's keys: returns the plaintext the descriptor's inner DataDescriptor holds. Throws when it cannot decrypt. */
   decrypt(descriptor: DataDescriptor): Promise<Buffer>;
-  checkCredential(packet: Buffer): Promise<CredentialVerdict>;
+  /** "full": a whole credential; "partial": a PARTIAL_DATA answer (no count check, no daemon root re-computation). */
+  checkCredential(packet: Buffer, mode: "full" | "partial"): Promise<CredentialVerdict>;
 };
 
 export class ResponseRefused extends Error {
@@ -122,24 +136,61 @@ export function fieldLabel(key: string): string {
   return labels.get(key) ?? key;
 }
 
-/** Check names for the failure reasons of checkAttestation (check.ts). */
-const CREDENTIAL_CHECKS: [string, (r: string) => boolean][] = [
-  ["Readable credential", (r) => r === "attestation-unparseable"],
-  ["Issuer signature", (r) => r === "credential-signature-invalid" || r === "signature-hash-not-root" || r === "verifier-error:daemon" || r === "verifier-error:library"],
-  ["Leaf hashes and MMR root", (r) => r === "leaf-hash-mismatch" || r === "leaf-mismatch" || r === "verifier-error:root"],
-  ["Field keys signed", (r) => r === "leaf-key-not-signed"],
-  ["Required labels", (r) => r.startsWith("missing-required-labels") || r === "pass-kind-missing"],
-  ["Not expired", (r) => r === "expired"],
+/** Check names for the failure reasons of checkAttestation (check.ts), per mode. */
+const CREDENTIAL_CHECKS: { name: string; partialName?: string; match: (r: string) => boolean; full?: true }[] = [
+  { name: "Readable credential", match: (r) => r === "attestation-unparseable" },
+  { name: "Issuer signature", match: (r) => r === "credential-signature-invalid" || r === "signature-hash-not-root" || r === "verifier-error:daemon" || r === "verifier-error:library" },
+  { name: "Leaf hashes and MMR root", partialName: "Shared fields are in the signed hash list, and the list gives the signed root", match: (r) => r === "leaf-hash-mismatch" || r === "leaf-mismatch" || r === "verifier-error:root" },
+  { name: "Field keys signed", match: (r) => r === "leaf-key-not-signed" },
+  { name: "Required labels", match: (r) => r.startsWith("missing-required-labels") || r === "pass-kind-missing", full: true },
+  { name: "Not expired", match: (r) => r === "expired" },
 ];
 
-function credentialChecks(v: CredentialVerdict): Check[] {
-  const checks = CREDENTIAL_CHECKS.map(([name, match]) => {
-    const hit = v.reasons.filter(match);
-    return { name, pass: hit.length === 0, ...(hit.length ? { detail: hit.join(", ") } : {}) };
+function credentialChecks(v: CredentialVerdict, partial: boolean): Check[] {
+  // A partial answer is checked for expiry only when it shares the expiry date.
+  const sharesExpiry = v.leaves?.some((l) => l.key === keyId("credential.expirydate")) ?? false;
+  const rows = CREDENTIAL_CHECKS.filter((c) => !partial || (!c.full && (c.name !== "Not expired" || sharesExpiry)));
+  const checks = rows.map((c) => {
+    const hit = v.reasons.filter(c.match);
+    const words = c.partialName || c.name === "Leaf hashes and MMR root" ? v.hashProblems ?? [] : [];
+    return { name: partial ? c.partialName ?? c.name : c.name, pass: hit.length === 0, ...(hit.length ? { detail: (words.length ? words : hit).join("; ") } : {}) };
   });
-  const other = v.reasons.filter((r) => !CREDENTIAL_CHECKS.some(([, match]) => match(r)));
+  const other = v.reasons.filter((r) => !CREDENTIAL_CHECKS.some((c) => c.match(r)));
   if (other.length) checks.push({ name: "Other credential checks", pass: false, detail: other.join(", ") });
   return v.leaves ? checks : checks.slice(0, 1);
+}
+
+const sha256 = (b: Buffer) => createHash("sha256").update(b).digest();
+
+/**
+ * Does a shared leaf text match a search value (contract 2.2)? The UTF-8 bytes are equal, or the value has 32 bytes
+ * and equals the SHA-256 (or SHA-256D) of the leaf text.
+ */
+export function searchValueMatches(value: Buffer, text: string | undefined, hashType: number): boolean {
+  if (!value.length) return true;
+  if (text === undefined) return false;
+  const bytes = Buffer.from(text, "utf8");
+  if (value.equals(bytes)) return true;
+  if (value.length !== 32) return false;
+  const once = sha256(bytes);
+  return (hashType === EHashTypes.HASH_SHA256 && value.equals(once)) || (hashType === EHashTypes.HASH_SHA256D && value.equals(sha256(once)));
+}
+
+/**
+ * The key rule of a partial answer (contract v1.2, 4.6): the shared keys equal the requested keys. A missing key,
+ * an extra key (the recipient leaf too, when it was not asked for) or a key shared twice fails.
+ */
+export function partialKeyChecks(leaves: DecodedLeaf[], requested: string[]): Check[] {
+  const keys = leaves.map((l) => l.key);
+  const twice = [...new Set(keys.filter((k, i) => keys.indexOf(k) !== i))];
+  const missing = requested.filter((k) => !keys.includes(k));
+  const extra = [...new Set(keys.filter((k) => !requested.includes(k)))];
+  const names = (list: string[]) => list.map(fieldLabel).join(", ");
+  return [
+    { name: "Shares every requested field", pass: missing.length === 0, ...(missing.length ? { detail: `missing: ${names(missing)}` } : {}) },
+    { name: "Shares no field that was not asked for", pass: extra.length === 0 && twice.length === 0,
+      ...(extra.length || twice.length ? { detail: [extra.length ? `also shares ${names(extra)}` : "", twice.length ? `shares ${names(twice)} more than once` : ""].filter(Boolean).join("; ") } : {}) },
+  ];
 }
 
 /**
@@ -189,27 +240,48 @@ export async function verifyResponse(bytes: Buffer, m: Manifest, via: "post" | "
   if (details) {
     const answers = details.filter((d) => d instanceof DataResponseOrdinalVDXFObject) as DataResponseOrdinalVDXFObject[];
     if (!answers.length) checks.push({ name: "Shares a credential", pass: false, detail: `the details hold no DataResponse (${details.length} details)` });
-    const wantDetailId = (detail?.data as any)?.requestID?.toIAddress();
-    const { search } = askKeys(m.template, m.dataType ?? "FULL_DATA");
+    const ask = detail?.data as UserDataRequestDetails | undefined;
+    const wantDetailId = ask?.requestID?.toIAddress();
+    const partial = ask?.dataType?.eq(UserDataRequestDetails.PARTIAL_DATA) ?? false;
+    const requested = ask?.hasRequestedKeys() ? ask.requestedKeys ?? [] : [];
+    const requiredIssuer = ask?.hasSigner() ? ask.signer?.toIAddress() : undefined;
+    const search = (ask?.searchDataKey ?? []).map((e) => { const key = Object.keys(e)[0]; return { key, value: Buffer.from(e[key]) }; });
+    const hashType = ask?.searchDataKeyHashType?.toNumber?.() ?? EHashTypes.HASH_SHA256;
     for (const a of answers) {
       const data = (a.data as any).data as DataDescriptor;
       const packet = data instanceof DataDescriptor ? data.toBuffer() : Buffer.alloc(0);
-      const v = await daemon.checkCredential(packet);
-      const cc = credentialChecks(v);
+      const v = await daemon.checkCredential(packet, partial ? "partial" : "full");
+      const cc = credentialChecks(v, partial);
+      const credNotes: string[] = [];
       const gotDetailId = (a.data as any).requestID?.toIAddress();
       cc.unshift({ name: "Answers the data request (detail request ID)", pass: gotDetailId === wantDetailId, detail: gotDetailId === wantDetailId ? undefined : `names ${gotDetailId ?? "no request ID"}, the data request is ${wantDetailId}` });
+      if (requiredIssuer) cc.push({ name: "Signed by the requested issuer", pass: v.issuer === requiredIssuer, ...(v.issuer === requiredIssuer ? {} : { detail: `signed by ${v.issuer ?? "nobody"}, the request asks for ${requiredIssuer}` }) });
       if (v.leaves) {
         const recipient = v.leaves.find((l) => l.key === RECIPIENT_KEY())?.message;
-        cc.push({ name: "Issued to the signer", pass: !!signer && recipient === signer.address, detail: recipient === signer?.address ? undefined : `issued to ${recipient ?? "nobody"}` });
-        const have = new Set(v.leaves.map((l) => l.key));
-        const missing = search.filter((k) => !have.has(k));
-        cc.push({ name: "Has the requested keys", pass: missing.length === 0, detail: missing.length ? `missing ${missing.map(fieldLabel).join(", ")}` : undefined });
+        // A partial answer holds only the requested keys: the recipient is known only when the request asks for it.
+        if (partial && !requested.includes(RECIPIENT_KEY())) cc.push({ name: "Issued to the signer", pass: null, optional: true, detail: "not asked: the request does not ask for the recipient field" });
+        else cc.push({ name: "Issued to the signer", pass: !!signer && recipient === signer.address, detail: recipient === signer?.address ? undefined : `issued to ${recipient ?? "nobody"}` });
+        if (partial) cc.push(...partialKeyChecks(v.leaves, requested));
+        else {
+          const have = new Set(v.leaves.map((l) => l.key));
+          const missing = search.map((e) => e.key).filter((k) => !have.has(k));
+          cc.push({ name: "Has the requested keys", pass: missing.length === 0, detail: missing.length ? `missing ${missing.map(fieldLabel).join(", ")}` : undefined });
+        }
+        // Search values (a title, a type): checked when the answer shares that field.
+        for (const e of search.filter((x) => x.value.length)) {
+          const leaf = v.leaves.find((l) => l.key === e.key);
+          const want = e.value.length === 32 && !/^[\x20-\x7e]+$/.test(e.value.toString("utf8")) ? `hash ${e.value.toString("hex").slice(0, 16)}…` : `"${e.value.toString("utf8")}"`;
+          if (!leaf) { credNotes.push(`The request searches ${fieldLabel(e.key)} = ${want}, but the answer does not share that field, so this tool cannot confirm it.`); continue; }
+          const ok = searchValueMatches(e.value, leaf.message, hashType);
+          cc.push({ name: `Matches the search (${fieldLabel(e.key)})`, pass: ok, ...(ok ? {} : { detail: `the answer has "${leaf.message ?? ""}", the request asks for ${want}` }) });
+        }
+        if (partial && !v.leaves.some((l) => l.key === keyId("credential.expirydate"))) credNotes.push("The answer does not share the expiry date, so this tool cannot check it.");
       }
       notes.push(...v.notes);
       credentials.push({
         issuer: { address: v.issuer ?? "", name: v.issuer ? await daemon.identityName(v.issuer).catch(() => null) : null },
         title: v.leaves?.find((l) => l.key === keyId("ATTESTATION_NAME"))?.message,
-        checks: cc,
+        checks: cc, partial, ...(v.signedFields ? { signedFields: v.signedFields } : {}), ...(credNotes.length ? { notes: credNotes } : {}),
         fields: (v.leaves ?? []).map((l) => ({
           key: l.key, label: fieldLabel(l.key), mimetype: l.mimetype,
           ...(l.message !== undefined ? { value: l.message } : {}),
@@ -221,6 +293,6 @@ export async function verifyResponse(bytes: Buffer, m: Manifest, via: "post" | "
   const all = [...checks, ...credentials.flatMap((c) => c.checks)];
   return {
     id: m.id, state: "received", receivedAt: now, via, bytes: bytes.length, signer, encryption, checks, credentials, notes,
-    allPass: all.every((c) => c.pass === true) && credentials.length > 0,
+    allPass: all.every((c) => c.pass === true || (c.pass === null && c.optional)) && credentials.length > 0,
   };
 }

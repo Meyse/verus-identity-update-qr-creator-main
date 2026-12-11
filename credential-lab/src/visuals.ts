@@ -19,6 +19,7 @@ export const DEFAULT_VISUALS: Record<string, Visuals> = {
   "gym-membership": { colour: "#1F7A5C", logo: "GM", photo: true, logoImage: true },
   "student-card": { colour: "#2A4E9B", logo: "ST", photo: true, logoImage: true },
   "rail-card": { colour: "#C8462B", logo: "RC", photo: false, logoImage: true },
+  "proof-of-personhood": { colour: "#3D3A8C", logo: "PP", photo: false, logoImage: true },
   "humanpass": { colour: "#202124", logo: "HP", photo: false, logoImage: true },
   "gym-pass": { colour: "#1F7A5C", logo: "GP", photo: false, logoImage: true },
   "student-pass": { colour: "#2A4E9B", logo: "SP", photo: false, logoImage: true },

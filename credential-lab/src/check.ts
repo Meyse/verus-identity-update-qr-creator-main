@@ -7,11 +7,12 @@ import {
   RecipientConstraint, ResponseURI, UserDataRequestOrdinalVDXFObject, VdxfUniValue,
 } from "verus-typescript-primitives";
 import { readStoredResponse } from "./response-store.js";
-import { askKeyProblems, getAsk } from "./asks.js";
+import { askKeyProblems } from "./asks.js";
 import { OUT_DIR, VRSCTEST_SYSTEM_ID } from "./config.js";
-import { decodePacket, EXPIRY_KEY, leafHashProblems, RECIPIENT_KEY, sha256 } from "./attestation.js";
+import { decodePacket, EXPIRY_KEY, leafHashProblems, partialLeafProblems, RECIPIENT_KEY, sha256, type DecodedPacket } from "./attestation.js";
+import { fieldLabel } from "./response.js";
 import { DERIVED_KEYS, keyId, TEST_NAMESPACE } from "./keys.js";
-import { listManifests, readHostedHex, type Manifest } from "./make.js";
+import { askSpecOf, pairedOffer, readHostedHex, type Manifest } from "./make.js";
 import { logoImageProblems } from "./logos.js";
 import { PASS_KIND_KEY, parseAttestationType } from "./pass-format.js";
 import { rpc, verusIdClient } from "./rpc.js";
@@ -71,10 +72,10 @@ export function isConnectionRefused(e: unknown): boolean {
   return code === "ECONNREFUSED";
 }
 
-/** Keys of the newest good saved credential or pass of a template (the one a request is paired with), or null when none is saved. */
-function pairedCredentialKeys(templateId: string): string[] | null {
-  const m = listManifests().filter((x) => x.type === "offer" && x.template === templateId && x.badCase === "none").pop();
-  const hex = m && readHostedHex(m.id);
+/** Keys of the saved good credential a request pairs with (template, title, issuer), or null when none is saved. */
+function pairedCredentialKeys(m: Manifest): string[] | null {
+  const o = pairedOffer(m);
+  const hex = o && readHostedHex(o.id);
   if (!hex) return null;
   try { return decodePacket(Buffer.from(hex.trim(), "hex")).leaves.map((l) => l.key); } catch { return null; }
 }
@@ -121,19 +122,54 @@ async function recomputeRoot(issuer: string, decoded: ReturnType<typeof decodePa
   return r.mmrdescriptor.mmrroot.objectdata;
 }
 
+/** "full": a whole credential (hosted data, or a FULL_DATA answer). "partial": a PARTIAL_DATA answer (contract section 4). */
+export type CheckMode = "full" | "partial";
+
+/**
+ * The checks of a credential that need no daemon: the signature hash is the MMR root, the hash list and root
+ * (full: one hash per leaf, as the wallet's validateMmr.js; partial: each shared leaf is in the signed list),
+ * signed keys, and, for a full credential, the required labels, pass kind and expiry. A partial answer is checked
+ * for expiry only when it shares the expiry leaf. Pushes failure reasons; returns the hash-list problems.
+ */
+export function attestationProblems(decoded: DecodedPacket, mode: CheckMode, reasons: string[], notes: string[]): string[] {
+  const sig = decoded.signature;
+  if (Buffer.from(decoded.mmr.mmrRoot.objectdata).reverse().toString("hex") !== sig.toJson().signaturehash) reasons.push("signature-hash-not-root");
+  const hashProblems = mode === "full" ? leafHashProblems(decoded.mmr) : partialLeafProblems(decoded.mmr, (i) => fieldLabel(decoded.leaves[i]?.key ?? ""));
+  if (hashProblems.length) { reasons.push("leaf-hash-mismatch"); notes.push(...hashProblems); }
+  if (decoded.leaves.some((l) => !l.keySigned)) reasons.push("leaf-key-not-signed");
+  const leaf = (key: string) => decoded.leaves.find((l) => l.key === key)?.message;
+  const expiry = leaf(EXPIRY_KEY);
+  if (mode === "full") {
+    const missing = REQUIRED.filter((k) => leaf(keyId(k)) === undefined);
+    if (missing.length) reasons.push(`missing-required-labels:${missing.join(",")}`);
+    const type = parseAttestationType(leaf(keyId("ATTESTATION_TYPE")) ?? "");
+    if (type?.kind === "pass" && leaf(keyId(PASS_KIND_KEY)) !== type.templateId) reasons.push("pass-kind-missing");
+    if (!expiry || expiry < new Date().toISOString().slice(0, 10)) reasons.push("expired");
+  } else if (expiry !== undefined && expiry < new Date().toISOString().slice(0, 10)) reasons.push("expired");
+  // The logo image is optional (a wallet without it shows the logo text); when present it must be a small 96x96 PNG.
+  const logoKey = keyId("visual.issuerlogoimage");
+  const logo = decoded.leaves.find((l) => l.key === logoKey);
+  if (logo) {
+    const problems = logoImageProblems(logo.mimetype, logo.data ? Buffer.from(logo.data, "base64") : undefined);
+    if (problems.length) { reasons.push("logo-image-invalid"); notes.push(...problems); }
+  }
+  notes.push(`leaves=${decoded.leaves.length} keysSigned=${decoded.leaves.every((l) => l.keySigned)} photo=${decoded.leaves.some((l) => l.key !== logoKey && l.mimetype?.startsWith("image/")) ? "yes" : "no"} logoImage=${logo ? `${logo.bytes} bytes` : "no"}`);
+  return hashProblems;
+}
+
 /**
  * Proves one attestation packet (hosted data, or the credential inside a share response): the issuer signature
- * over the MMR root (library and daemon, at the signature height), the stored leaf hashes the way the wallet checks
- * them, the root re-computed with the daemon, signed keys, required labels, pass kind and expiry.
- * Pushes failure reasons; returns the decoded packet, or null when it cannot be parsed. The caller checks the recipient.
+ * over the MMR root (library and daemon, at the signature height), the checks of attestationProblems, and, for a
+ * full credential, the root re-computed with the daemon (a partial answer lacks the other leaves, so its root is
+ * built from the signed hash list instead). Pushes failure reasons and the hash-list problems; returns the decoded
+ * packet, or null when it cannot be parsed. The caller checks the recipient.
  */
-export async function checkAttestation(bytes: Buffer, reasons: string[], notes: string[]): Promise<ReturnType<typeof decodePacket> | null> {
-  let decoded: ReturnType<typeof decodePacket>;
+export async function checkAttestation(bytes: Buffer, reasons: string[], notes: string[], mode: CheckMode = "full", hashProblems: string[] = []): Promise<DecodedPacket | null> {
+  let decoded: DecodedPacket;
   try { decoded = decodePacket(bytes); } catch (e) { reasons.push("attestation-unparseable"); notes.push((e as Error).message); return null; }
   const sig = decoded.signature;
   const sigB64 = sig.signatureAsVch.toString("base64");
   const root = Buffer.from(decoded.mmr.mmrRoot.objectdata).toString("hex");
-  if (Buffer.from(decoded.mmr.mmrRoot.objectdata).reverse().toString("hex") !== sig.toJson().signaturehash) reasons.push("signature-hash-not-root");
   const daemon = await verdict("daemon", async () => (await rpc("verifysignature", [{ address: sig.identityID, datahash: root, signature: sigB64 }])).signaturestatus === "verified", reasons, notes);
   const lib = await verdict("library", async () => {
     const v = await verusIdClient();
@@ -142,28 +178,12 @@ export async function checkAttestation(bytes: Buffer, reasons: string[], notes: 
   }, reasons, notes);
   notes.push(`credential signature: library=${lib} daemon=${daemon}`);
   if (lib === false || daemon === false) reasons.push("credential-signature-invalid");
-
-  const hashProblems = leafHashProblems(decoded.mmr);
-  if (hashProblems.length) { reasons.push("leaf-hash-mismatch"); notes.push(...hashProblems); }
-  const recomputed = await verdict("root", () => recomputeRoot(sig.identityID, decoded).then((r) => r === root), reasons, notes);
-  if (recomputed === false) reasons.push("leaf-mismatch");
-  if (decoded.leaves.some((l) => !l.keySigned)) reasons.push("leaf-key-not-signed");
-
-  const leaf = (key: string) => decoded.leaves.find((l) => l.key === key)?.message;
-  const missing = REQUIRED.filter((k) => leaf(keyId(k)) === undefined);
-  if (missing.length) reasons.push(`missing-required-labels:${missing.join(",")}`);
-  const type = parseAttestationType(leaf(keyId("ATTESTATION_TYPE")) ?? "");
-  if (type?.kind === "pass" && leaf(keyId(PASS_KIND_KEY)) !== type.templateId) reasons.push("pass-kind-missing");
-  const expiry = leaf(EXPIRY_KEY);
-  if (!expiry || expiry < new Date().toISOString().slice(0, 10)) reasons.push("expired");
-  // The logo image is optional (a wallet without it shows the logo text); when present it must be a small 96x96 PNG.
-  const logoKey = keyId("visual.issuerlogoimage");
-  const logo = decoded.leaves.find((l) => l.key === logoKey);
-  if (logo) {
-    const problems = logoImageProblems(logo.mimetype, logo.data ? Buffer.from(logo.data, "base64") : undefined);
-    if (problems.length) { reasons.push("logo-image-invalid"); notes.push(...problems); }
+  hashProblems.push(...attestationProblems(decoded, mode, reasons, notes));
+  if (mode === "full") {
+    const recomputed = await verdict("root", () => recomputeRoot(sig.identityID, decoded).then((r) => r === root), reasons, notes);
+    if (recomputed === false) reasons.push("leaf-mismatch");
   }
-  notes.push(`leaves=${decoded.leaves.length} keysSigned=${decoded.leaves.every((l) => l.keySigned)} bytes=${bytes.length} photo=${decoded.leaves.some((l) => l.key !== logoKey && l.mimetype?.startsWith("image/")) ? "yes" : "no"} logoImage=${logo ? `${logo.bytes} bytes` : "no"}`);
+  notes.push(`bytes=${bytes.length}`);
   return decoded;
 }
 
@@ -181,13 +201,22 @@ export async function checkManifest(m: Manifest): Promise<CheckResult> {
   await verifyRequestSignature(req, reasons, notes);
 
   if (m.type === "ask") {
-    const d = req.details[0];
-    if (!(d instanceof UserDataRequestOrdinalVDXFObject) || !d.data.isValid()) { reasons.push("user-data-request-invalid"); return done(); }
+    const users = req.details.filter((x) => x instanceof UserDataRequestOrdinalVDXFObject);
+    const others = req.details.filter((x) => !(x instanceof UserDataRequestOrdinalVDXFObject));
+    const d = users[0];
+    if (users.length !== 1 || !(d instanceof UserDataRequestOrdinalVDXFObject) || !d.data.isValid()) { reasons.push("user-data-request-invalid"); return done(); }
+    // At most one Authentication detail, first (Monkins's spec section 7); nothing else.
+    if (others.length > 1 || (others.length === 1 && (!(others[0] instanceof AuthenticationRequestOrdinalVDXFObject) || req.details[0] !== others[0]))) reasons.push("ask-details-unexpected");
     const search = d.data.searchDataKey.map((e) => Object.keys(e)[0]);
     const requested = d.data.hasRequestedKeys() ? d.data.requestedKeys ?? [] : [];
-    notes.push(`UserDataRequest requestType=${d.data.requestType.toString()} dataType=${d.data.dataType.toString()} search=${search.length} requested=${requested.length} walletAccepts=${m.walletAccepts}`);
-    const paired = pairedCredentialKeys(getAsk(m.template).matches);
-    const problems = paired ? askKeyProblems(m.template, search, requested, paired) : [`no saved ${getAsk(m.template).matches} credential to pair with`];
+    notes.push(`UserDataRequest requestType=${d.data.requestType.toString()} dataType=${d.data.dataType.toString()} search=${search.length} requested=${requested.length} signer=${d.data.hasSigner() ? d.data.signer?.toIAddress() : "any"} today's wallet accepts=${m.walletAccepts} wallet with partial sharing accepts=${m.walletAcceptsPartial}`);
+    const spec = askSpecOf(m);
+    const signedSearch = d.data.searchDataKey.map((e) => { const k = Object.keys(e)[0]; const v = Buffer.from(e[k]); return { key: k, ...(v.length ? { value: v.toString("utf8") } : {}) }; });
+    if (JSON.stringify(signedSearch) !== JSON.stringify(spec.search) || JSON.stringify(requested) !== JSON.stringify(spec.requested)
+      || (d.data.hasSigner() ? d.data.signer?.toIAddress() : undefined) !== spec.issuer) reasons.push("ask-differs-from-manifest");
+    const paired = pairedCredentialKeys(m);
+    const want = `${spec.credential}${spec.title ? ` titled "${spec.title}"` : ""}${spec.issuer ? ` signed by ${spec.issuer}` : ""}`;
+    const problems = paired ? askKeyProblems(spec.credential, search, requested, paired) : [`no saved ${want} to pair with`];
     if (problems.length) { reasons.push("ask-keys-not-in-credential"); notes.push(...problems); }
     if (d.data.dataType.eqn(2) && requested.length === 0) reasons.push("partial-request-without-keys");
     if (!req.hasEncryptResponseToAddress() || !req.encryptResponseToAddress) reasons.push("no-encrypt-address");

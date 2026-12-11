@@ -2,9 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import QRCode from "qrcode";
+import { UserDataRequestOrdinalVDXFObject } from "verus-typescript-primitives";
 import { OUT_DIR, PUBLIC_ORIGIN } from "./config.js";
 import { encodePacket, sha256, signAttestation } from "./attestation.js";
-import { askKeys, getAsk, walletAccepts } from "./asks.js";
+import { getAsk, partialWalletAccepts, resolveAsk, walletAccepts, type AskOptions, type AskSpec, type DataType, type RequestType, type SearchEntry } from "./asks.js";
 import { credentialOfferDetails, parseResponseMode, responseURIsFor, sha256hex, signRequest, userDataDetails, type ResponseMode, type UserDataAsk } from "./request.js";
 import { assertTestnet, getIdentity, rpc } from "./rpc.js";
 import { getTemplate, STRESS_FIELDS, type Field } from "./templates.js";
@@ -50,17 +51,24 @@ export function assertSaplingAddress(address: string): string {
 }
 
 export type OfferInput = {
-  template: string; issuer?: string; recipient: string; values?: Record<string, string>;
+  template: string; issuer?: string; recipient: string; values?: Record<string, string>; title?: string;
   issueDate?: string; expiryDate?: string; badCase?: BadCase;
 };
 export type Manifest = {
   id: string; type: "offer" | "ask"; template: string; badCase: BadCase; expected: { pass: boolean; reason?: string };
   issuer: string; recipient?: string; dataUrl?: string; dataHash?: string; deeplink: string; createdAt: number;
   leafCount?: number; packetBytes?: number; deeplinkChars: number;
+  /** Credentials and passes: the title (ATTESTATION_NAME leaf). */
+  title?: string;
   /** Set when the manifest is read: the directory it was read from. `check` requires it to equal `id`. */
   dir?: string;
-  /** Requests only: request type, data type, and whether today's wallet validator accepts the variant. */
-  requestType?: UserDataAsk["requestType"]; dataType?: UserDataAsk["dataType"]; walletAccepts?: boolean;
+  /**
+   * Requests only: request type, data type, and the verdict of each wallet: `walletAccepts` today's wallet
+   * (CREDENTIAL + FULL_DATA only), `walletAcceptsPartial` the wallet with partial sharing (contract section 5).
+   */
+  requestType?: RequestType; dataType?: DataType; walletAccepts?: boolean; walletAcceptsPartial?: boolean;
+  /** Requests only: what the request asks (credential template, title, issuer, search entries, requested keys) and a short label. */
+  credential?: string; searchTitle?: string; requiredIssuer?: string; search?: SearchEntry[]; requestedKeys?: string[]; label?: string;
   /** Requests only: where the wallet sends its response, the address, and what binds a response to this request. */
   response?: ResponseMode; responseUrl?: string; requestID?: string; requestHash?: string; userDataRequestID?: string; encryptTo?: string;
 };
@@ -105,12 +113,13 @@ export async function makeOffer(input: OfferInput) {
   if (badCase === "no-logo-image") visuals.logoImage = false;
   const recipientLeaf = badCase === "wrong-recipient" ? wrongRecipientFor(recipient.address) : recipient.address;
 
-  const signed = await signAttestation({ template, fields, issuer, recipientLeaf, issueDate, expiryDate, visuals });
+  const title = input.title?.trim() || template.title;
+  const signed = await signAttestation({ template, fields, issuer, recipientLeaf, issueDate, expiryDate, visuals, title });
   let packet = signed.packet;
   if (badCase === "broken-signature") {
     const sig = Buffer.from(signed.signatureJson.signature, "base64");
     sig[sig.length - 5] ^= 0xff; // flip a byte inside the compact signature, not the header
-    packet = encodePacket(signed.mmrJson, { ...signed.signatureJson, signature: sig.toString("base64") }, template.title);
+    packet = encodePacket(signed.mmrJson, { ...signed.signatureJson, signature: sig.toString("base64") }, title);
   }
   let dataHash = sha256(packet);
   if (badCase === "wrong-hash") { dataHash = Buffer.from(dataHash); dataHash[0] ^= 0xff; }
@@ -121,35 +130,62 @@ export async function makeOffer(input: OfferInput) {
   return writeOutput({
     id, type: "offer", template: template.id, badCase, expected: EXPECTED[badCase], issuer: issuer.address, recipient: recipient.address,
     dataUrl, dataHash: dataHash.toString("hex"), deeplink: request.toWalletDeeplinkUri(), createdAt: Math.floor(now / 1000),
-    leafCount: signed.leaves.length, packetBytes: packet.length,
+    leafCount: signed.leaves.length, packetBytes: packet.length, title,
   }, packet.toString("hex"));
 }
 
-export type AskInput = { template: string; signer?: string; dataType?: UserDataAsk["dataType"]; requestType?: UserDataAsk["requestType"]; encryptTo?: string; response?: ResponseMode };
+export type AskInput = AskOptions & { signer?: string; encryptTo?: string; response?: ResponseMode };
 
-/** Makes a signed UserDataRequest (the verifier asks the wallet to share data). */
+/** A short label for a request: the preset's title, or what it asks. */
+export function askLabel(spec: AskSpec): string {
+  if (spec.preset) return getAsk(spec.preset).title;
+  const what = spec.dataType === "PARTIAL_DATA" ? `${spec.requested.length} field${spec.requested.length === 1 ? "" : "s"}` : "whole credential";
+  return `${spec.title ?? getTemplate(spec.credential).title}: ${what}`;
+}
+
+/** Makes a signed UserDataRequest (the verifier asks the wallet to share a credential, whole or some fields). */
 export async function makeAsk(input: AskInput) {
-  const t = getAsk(input.template);
-  const requestType = input.requestType ?? t.ask.requestType;
-  const dataType = input.dataType ?? t.ask.dataType;
-  if (!["CREDENTIAL", "ATTESTATION"].includes(requestType)) throw new Error(`Unknown request type ${requestType}. Use CREDENTIAL or ATTESTATION.`);
-  if (!["FULL_DATA", "PARTIAL_DATA"].includes(dataType)) throw new Error(`Unknown data type ${dataType}. Use FULL_DATA or PARTIAL_DATA.`);
+  const spec = resolveAsk(input);
+  const preset = spec.preset ? getAsk(spec.preset) : undefined;
   await assertTestnet();
-  const signer = await resolveId(input.signer || t.defaultSigner);
-  const keys = askKeys(t.id, dataType);
-  const ask: UserDataAsk = { requestType, dataType, keys: keys.search, ...(keys.requested.length ? { requestedKeys: keys.requested } : {}) };
+  const signer = await resolveId(input.signer || preset?.defaultSigner || getTemplate(spec.credential).defaultIssuer.address);
+  const issuer = spec.issuer ? (await resolveId(spec.issuer)).address : undefined;
+  const { requestType, dataType } = spec;
+  const ask: UserDataAsk = { requestType, dataType, auth: spec.auth, search: spec.search, ...(spec.requested.length ? { requestedKeys: spec.requested } : {}), ...(issuer ? { issuer } : {}) };
   const encryptTo = input.encryptTo ? assertSaplingAddress(input.encryptTo) : pickEncryptAddress(await rpc<string[]>("z_listaddresses"));
   const response = parseResponseMode(input.response);
-  const id = `${t.id}-${requestType.toLowerCase()}-${dataType.toLowerCase().replace("_data", "")}-${randomBytes(4).toString("hex")}`;
+  const id = `${spec.preset ?? spec.credential}-${requestType.toLowerCase()}-${dataType.toLowerCase().replace("_data", "")}-${randomBytes(4).toString("hex")}`;
   const responseUrl = `${PUBLIC_ORIGIN}/response/${id}`;
   const request = await signRequest(userDataDetails(ask), signer.address, { encryptTo, responseURIs: responseURIsFor(response, responseUrl) });
-  const detail = request.details[0] as any;
+  const detail = request.details.find((d) => d instanceof UserDataRequestOrdinalVDXFObject) as any;
   return writeOutput({
-    id, type: "ask", template: t.id, badCase: "none", expected: { pass: true }, issuer: signer.address, deeplink: request.toWalletDeeplinkUri(),
-    createdAt: Math.floor(Date.now() / 1000), requestType, dataType, walletAccepts: walletAccepts({ requestType, dataType }),
+    id, type: "ask", template: spec.preset ?? spec.credential, badCase: "none", expected: { pass: true }, issuer: signer.address, deeplink: request.toWalletDeeplinkUri(),
+    createdAt: Math.floor(Date.now() / 1000), requestType, dataType,
+    walletAccepts: walletAccepts(spec), walletAcceptsPartial: partialWalletAccepts(spec),
+    credential: spec.credential, ...(spec.title ? { searchTitle: spec.title } : {}), ...(issuer ? { requiredIssuer: issuer } : {}),
+    search: spec.search, requestedKeys: spec.requested, label: askLabel(spec),
     response, ...(response === "none" ? {} : { responseUrl }), requestID: request.requestID!.toIAddress(), requestHash: request.getRawDataSha256().toString("hex"),
     userDataRequestID: detail.data.requestID?.toIAddress(), encryptTo,
   });
+}
+
+/** What a request manifest asks. Manifests made before the partial-sharing change name only a preset: its keys are used. */
+export function askSpecOf(m: Manifest): { credential: string; search: SearchEntry[]; requested: string[]; title?: string; issuer?: string } {
+  if (m.credential && m.search) return { credential: m.credential, search: m.search, requested: m.requestedKeys ?? [], title: m.searchTitle, issuer: m.requiredIssuer };
+  const spec = resolveAsk({ template: m.template, requestType: m.requestType, dataType: m.dataType, issuer: "any" });
+  return { credential: spec.credential, search: spec.search, requested: spec.requested, title: spec.title };
+}
+
+/**
+ * The saved good credential a request pairs with (newest first): the request's template, title and issuer, and,
+ * when given, the recipient. `respond` answers with it; `check` proves the request's keys against it.
+ */
+export function pairedOffer(m: Manifest, recipient?: string): Manifest | undefined {
+  const spec = askSpecOf(m);
+  return listManifests().filter((o) => o.type === "offer" && o.template === spec.credential && o.badCase === "none"
+    && (!spec.title || (o.title ?? getTemplate(o.template).title) === spec.title)
+    && (!spec.issuer || o.issuer === spec.issuer)
+    && (!recipient || o.recipient === recipient)).pop();
 }
 
 export function readManifest(id: string): Manifest {
