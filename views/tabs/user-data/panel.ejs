@@ -31,6 +31,11 @@
       <label for="user-data-recipient-identity">Recipient identity</label>
       <input id="user-data-recipient-identity" class="input mono" name="recipientIdentity" type="text" placeholder="name@ or i-address" required />
     </div>
+    <div class="field">
+      <label for="user-data-zaddress">Encrypt to z-address <span class="opt">Optional</span></label>
+      <input id="user-data-zaddress" class="input mono" name="encryptToZAddress" type="text" placeholder="zs1…" />
+      <span class="help">The wallet encrypts its response to this address. Verus Mobile needs it for credential requests.</span>
+    </div>
     <div id="user-data-requested-keys-group" hidden>
       <div class="field">
         <label for="user-data-requested-keys">Requested keys</label>

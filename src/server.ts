@@ -306,7 +306,11 @@ app.post("/api/generate-user-data-qr", generateUserDataQr);
 const portEnv = process.env.UI_PORT ?? process.env.PORT;
 const port = portEnv ? parseNumber(portEnv, "UI_PORT") : 3000;
 
-app.listen(port, () => {
-  console.log(`Local UI server running at http://localhost:${port}`);
-});
+if (require.main === module) {
+  app.listen(port, () => {
+    console.log(`Local UI server running at http://localhost:${port}`);
+  });
+}
+
+export { app };
 

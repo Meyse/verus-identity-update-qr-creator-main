@@ -1811,6 +1811,10 @@
         const requestedKeysText = getInputValue("user-data-requested-keys");
         const requestId = getInputValue("user-data-request-id").trim() || undefined;
         const redirectsText = getInputValue("user-data-redirects");
+        const encryptToZAddress = getInputValue("user-data-zaddress").trim() || undefined;
+        if (encryptToZAddress && !encryptToZAddress.startsWith("zs1")) {
+          throw new Error("Z-address must start with 'zs1'.");
+        }
 
         const requestedKeys = parseJsonField(requestedKeysText, "Requested Keys JSON", false);
         const redirects = parseJsonField(redirectsText, "Redirects JSON", false);
@@ -1840,7 +1844,8 @@
           requestedKeys: dataType === 2 ? requestedKeys : undefined,
           requestId,
           redirects,
-          recipientIdentity
+          recipientIdentity,
+          encryptToZAddress
         };
 
         const response = await fetch("api/generate-user-data-qr", {

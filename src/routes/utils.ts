@@ -4,6 +4,7 @@ import {
   CompactIAddressObject,
   CompactAddressObject,
   ResponseURI,
+  SaplingPaymentAddress,
   fromBase58Check
 } from "verus-typescript-primitives";
 import { VerusIdInterface, primitives } from "verusid-ts-client";
@@ -28,6 +29,20 @@ export class ValidationError extends Error {
     super(message);
     this.name = "ValidationError";
   }
+}
+
+/** Optional Sapling z-address (zs1…). Empty means not set. */
+export function parseOptionalZAddress(value: unknown, fieldName: string): SaplingPaymentAddress | undefined {
+  if (value == null || value === "") return undefined;
+  if (typeof value !== "string") {
+    throw new ValidationError(`${fieldName} must be a string.`);
+  }
+  const trimmed = value.trim();
+  if (!trimmed.startsWith("zs1")) {
+    throw new ValidationError(`${fieldName} must be a valid z-address (starts with zs1).`);
+  }
+
+  return SaplingPaymentAddress.fromAddressString(trimmed);
 }
 
 /**
@@ -167,6 +182,7 @@ export function buildGenericRequestFromDetails(params: {
   signingId?: string;
   redirects?: RedirectInput[];
   requestId?: CompactIAddressObject;
+  encryptResponseToAddress?: SaplingPaymentAddress;
 }, isTestnet: boolean ): primitives.GenericRequest {
   const responseURIs = buildResponseUris(params.redirects);
 
@@ -175,7 +191,8 @@ export function buildGenericRequestFromDetails(params: {
     createdAt: new BN((Date.now() / 1000).toFixed(0)),
     responseURIs,
     flags: isTestnet ? primitives.GenericRequest.FLAG_IS_TESTNET : primitives.GenericRequest.BASE_FLAGS,
-    requestID: params?.requestId 
+    requestID: params?.requestId,
+    encryptResponseToAddress: params.encryptResponseToAddress
   });
 
   if (params.signed) {

@@ -4,6 +4,8 @@
 // click: buttons to press after the values are set (for example, Generate request ID).
 (function (root) {
   const REDIRECTS_BOTH = '[{"type":"1","uri":"https://www.verus.io"},{"type":"2","uri":"https://api.example.com/callback"}]';
+  // A VRSCTEST z-address. Replace it with your own to read the response.
+  const ZADDR = "zs1qrtc883vft6fa7ytafqtmrm67hvh3lwtdt0y0ysakz03fnmysy2g5m9zp2yahydup7vru7nn9qh";
   const MMR_MULTIMAP = JSON.stringify({
     iP2cgAhoWvJr28BhJiTQPD7KBqAXbJNYeW: {
       data: {
@@ -37,11 +39,12 @@
       { name: "Also return the ESK", set: { "app-encryption-return-esk": true }, click: ["app-encryption-request-id-generate"] }
     ],
     "data-packet": [
-      { name: "Hex data", set: { "data-packet-signable-objects": '[{"version": 1, "label": "example", "objectdata": "0011223344aabbcc", "flags": 1}]' } },
+      { name: "For the user's signature", set: { "data-packet-signable-objects": '[{"version": 1, "label": "example", "objectdata": "0011223344aabbcc"}]', "data-packet-flag-for-users-signature": true } },
       { name: "With statements", set: { "data-packet-flag-has-statements": true, "data-packet-statements": '["Statement 1", "Statement 2"]' } },
       { name: "With request ID", set: { "data-packet-flag-has-request-id": true }, click: ["data-packet-request-id-generate"] }
     ],
     "user-data": [
+      { name: "Credential for Verus Mobile", set: { "radio:dataType": "1", "radio:requestType": "3", "user-data-search-key": "iEEjVkvM9Niz4u2WCr6QQzx1zpVSvDFub1", "user-data-search-value": "Valu Proof of Humanity", "user-data-recipient-identity": "alice@", "user-data-zaddress": ZADDR, "user-data-redirects": '[{"type": 2, "uri": "https://example.com/callback"}]' } },
       { name: "Full attestation", set: { "radio:dataType": "1", "radio:requestType": "1", "user-data-search-key": "iEEjVkvM9Niz4u2WCr6QQzx1zpVSvDFub1", "user-data-search-value": "Valu Proof of Humanity", "user-data-recipient-identity": "alice@", "user-data-redirects": '[{"type": 2, "uri": "https://example.com/callback"}]' } },
       { name: "Email and over 21 only", set: { "radio:dataType": "2", "radio:requestType": "3", "user-data-search-key": "iEEjVkvM9Niz4u2WCr6QQzx1zpVSvDFub1", "user-data-search-value": "Valu Proof of Humanity", "user-data-recipient-identity": "alice@", "user-data-requested-keys": '["iAXYYrZaipc4DAmAKXUFYZxavsf6uBJqaj", "iJ4pq4DCymfbu8SAuXyNhasLeSHFNKPr23"]', "user-data-redirects": '[{"type": 2, "uri": "https://example.com/callback"}]' } },
       { name: "All employment claims", set: { "radio:dataType": "3", "radio:requestType": "2", "user-data-search-key": "i3bgiLuaxTr6smF8q6xLG4jvvhF1mmrkM2", "user-data-search-value": "", "user-data-recipient-identity": "alice@", "user-data-redirects": '[{"type": 2, "uri": "https://example.com/callback"}]' } }
