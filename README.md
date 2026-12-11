@@ -19,7 +19,13 @@ Each request is encoded as a deeplink URI and displayed as a scannable QR code.
 
 - A running Verus testnet daemon (verusd) with RPC access
 - A VerusID in your wallet to sign requests
-- Node.js and Yarn
+- Node.js and pnpm (`corepack enable`; the version is pinned in `package.json`)
+
+Install the dependencies of both tools from the repository root:
+
+```bash
+pnpm install
+```
 
 ## Configuration
 
@@ -37,7 +43,7 @@ RPC_PASSWORD: "your-rpc-password",
 Build and start the web server:
 
 ```bash
-yarn ui
+pnpm ui
 ```
 
 This will start the server (default port 3000). Open your browser to `http://localhost:3000` to access the UI.
@@ -72,11 +78,37 @@ This will start the server (default port 3000). Open your browser to `http://loc
 For command-line usage (identity update only):
 
 ```bash
-yarn build
-yarn main
+pnpm build
+pnpm main
 ```
 
 This uses the settings in `config.js` to generate a QR code in the terminal.
+
+## Credential lab
+
+`credential-lab/` is a separate test tool in the same pnpm workspace. It makes signed test
+credentials, passes and data (share) requests for the Valu Wallet credential flows, as QR codes and
+deeplinks, and it checks each output. It signs on VRSCTEST only, through the local daemon; it reads
+the RPC settings from the daemon's `VRSCTEST.conf` (`VRSCTEST_CONF` sets another path).
+
+Start it from the repository root:
+
+```bash
+pnpm --filter credential-lab start   # http://127.0.0.1:8790 (HOST and PORT change it)
+```
+
+See [credential-lab/README.md](credential-lab/README.md) for the commands (`make`, `check`, `compat`,
+`respond`, `pins`) and how it works with the wallet.
+
+## Updating the Verus libraries
+
+```bash
+pnpm update-verus-libs
+```
+
+This pins `verus-typescript-primitives`, `verusid-ts-client`, `verusd-rpc-ts-client` and
+`@bitgo/utxo-lib` (VerusCoin `utxo-lib-verus`) to the newest official VerusCoin commits, for both
+tools, and updates `pnpm-lock.yaml`.
 
 ## License
 

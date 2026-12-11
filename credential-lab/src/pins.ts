@@ -13,4 +13,4 @@ for (const name of ["verus-typescript-primitives", "verusid-ts-client", "verusd-
   if (!ok) behind++;
   console.log(`${ok ? "current" : "BEHIND "} ${name}  pin ${pin?.slice(0, 8)}  head ${head.slice(0, 8)}`);
 }
-if (behind) { console.log(`${behind} pin(s) behind. Update package.json and pnpm-workspace.yaml overrides, then pnpm install.`); process.exitCode = 1; }
+if (behind) { console.log(`${behind} pin(s) behind. Run pnpm update-verus-libs at the repository root.`); process.exitCode = 1; }
