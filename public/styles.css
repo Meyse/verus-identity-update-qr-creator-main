@@ -431,6 +431,7 @@ pre.code {
 .resp-fields dd { margin: 0; overflow-wrap: anywhere; }
 .resp-fields img { width: 96px; height: auto; image-rendering: pixelated; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--qr-bg); }
 .lab-response .muted { color: var(--muted); font-size: 13px; }
+#lab-response-body > div { display: grid; gap: var(--s3); }
 
 @media (max-width: 640px) {
   .topbar { padding: var(--s3) var(--s4); }

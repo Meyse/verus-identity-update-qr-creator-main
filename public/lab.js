@@ -358,7 +358,7 @@
   const watchResponse = async (m) => {
     const me = m.id;
     watching = me;
-    const panel = $("lab-response");
+    const panel = $("lab-response-body");
     for (;;) {
       const s = await get(`api/response/${m.id}`).catch(() => null);
       if (watching !== me) return;
@@ -379,7 +379,7 @@
     $("lab-ask-list").querySelectorAll("button").forEach((b) => b.setAttribute("aria-current", String(b.dataset.id === m.id)));
     if (m.response && m.response !== "none") {
       $("lab-response-panel").hidden = false;
-      $("lab-response").replaceChildren();
+      $("lab-response-body").replaceChildren();
       watchResponse(m);
     }
   };
