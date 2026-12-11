@@ -4,6 +4,7 @@
     "module": "CommonJS",
     "strict": true,
     "outDir": "dist",
+    "rootDir": "src",
     "skipLibCheck": true
   },
   "include": ["src", "decs.d.ts"],

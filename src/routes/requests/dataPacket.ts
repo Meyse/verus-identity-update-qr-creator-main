@@ -123,8 +123,8 @@ function parseSignableObjects(value: unknown): DataDescriptor[] {
       // Ensure version is BN and flags are set properly
       const objWithVersion = {
         ...objAny,
-        version: objAny.version != null ? new BN(objAny.version as number) : new BN(1),
-        flags: objAny.flags != null ? new BN(objAny.flags as number) : new BN(0)
+        version: objAny.version != null ? Number(objAny.version) : 1,
+        flags: objAny.flags != null ? Number(objAny.flags) : 0
       };
       return DataDescriptor.fromJson(objWithVersion);
     } catch (error) {

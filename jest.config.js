@@ -6,6 +6,7 @@ module.exports = {
   moduleFileExtensions: ['ts', 'js', 'json', 'node'],
   testPathIgnorePatterns: [
     'fixtures.js',
+    '/credential-lab/',
   ],
   testEnvironment: 'node',
   collectCoverage: false,
