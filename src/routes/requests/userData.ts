@@ -72,7 +72,7 @@ function parseRequestedKeys(value: unknown): string[] | undefined {
   return keys.length > 0 ? keys : undefined;
 }
 
-function buildSearchDataKey(keyAddress: string | undefined, keyValue: string | undefined): Array<{[key: string]: string}> | undefined {
+function buildSearchDataKey(keyAddress: string | undefined, keyValue: string | undefined): Array<{[key: string]: Buffer}> | undefined {
   if (!keyAddress || keyAddress.trim() === "") {
     return undefined;
   }
@@ -80,7 +80,7 @@ function buildSearchDataKey(keyAddress: string | undefined, keyValue: string | u
   const key = keyAddress.trim();
   const value = keyValue?.trim() ?? "";
   
-  return [{ [key]: value }];
+  return [{ [key]: Buffer.from(value, "utf8") }];
 }
 
 function buildRecipientAuthDetails(recipientAddress: CompactIAddressObject): AuthenticationRequestOrdinalVDXFObject {
@@ -98,7 +98,7 @@ function buildUserDataRequest(params: {
   signingId: string;
   dataType: InstanceType<typeof BN>;
   requestType: InstanceType<typeof BN>;
-  searchDataKey: Array<{[key: string]: string}>;
+  searchDataKey: Array<{[key: string]: Buffer}>;
   signer?: CompactIAddressObject;
   requestedKeys?: string[];
   requestId?: CompactIAddressObject;
